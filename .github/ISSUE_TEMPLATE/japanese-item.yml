@@ -1,0 +1,34 @@
+name: 日本語アイテムの読み取り不具合
+description: コピーした装備の数値や名前を正しく読み取れない場合
+title: "[日本語] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        公開される内容です。アカウント名、ログ、トークン、個人のビルドコードやメモは貼らないでください。
+  - type: input
+    id: versions
+    attributes:
+      label: PoE2と日本語版アシスタントのバージョン
+    validations:
+      required: true
+  - type: dropdown
+    id: copy
+    attributes:
+      label: コピーの種類
+      options:
+        - Ctrl+C
+        - Ctrl+Alt+C
+        - その他
+  - type: textarea
+    id: text
+    attributes:
+      label: 再現用のアイテム情報
+      description: 不要な情報を除き、問題が出る行と区切りを残してください。
+      render: text
+  - type: textarea
+    id: expected
+    attributes:
+      label: 実際の表示と期待する結果
+    validations:
+      required: true

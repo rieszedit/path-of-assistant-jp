@@ -36,3 +36,9 @@ Thumbs.db
 # licensed SFX and HyperFrames caches. Finished videos ship as release assets, not in git.
 promo/
 backend/data/item_translations.json
+# User-specific local settings and test outputs
+.env.*
+!.env.example
+backend/data/*.db*
+*.local.ps1
+*.local.cmd
