@@ -13,6 +13,8 @@ import json
 import logging
 import os
 import queue
+import re
+import xml.etree.ElementTree as ET
 import subprocess
 import sys
 import threading
@@ -66,6 +68,26 @@ def find_pob2_install() -> Path | None:
 
 class PobEngineError(RuntimeError):
     pass
+
+
+def supports_build_tree(install: Path, xml: str) -> bool:
+    """An older PoB can silently substitute a different tree for a newer build."""
+    if "treeVersion" not in xml:
+        return True
+    try:
+        tree = ET.fromstring(xml).find("Tree")
+        if tree is None:
+            return True
+        specs = tree.findall("Spec")
+        index = int(tree.get("activeSpec", "1")) - 1
+        if not 0 <= index < len(specs):
+            return False
+        version = specs[index].get("treeVersion")
+        if not version:
+            return True
+        return bool(re.fullmatch(r"\d+_\d+", version)) and (install / "TreeData" / version / "tree.lua").is_file()
+    except (ET.ParseError, ValueError):
+        return False
 
 
 class PobEngine:
@@ -166,6 +188,11 @@ class PobEngine:
         if not build_xml or not item_text or not self.available():
             return None
         key = hashlib.sha1(build_xml.encode("utf-8")).hexdigest()
+        if self._loaded_key != key:
+            install = find_pob2_install()
+            if install and not supports_build_tree(install, build_xml):
+                logger.warning("Build tree unavailable in local PoB2; skipping character calculation")
+                return None
         with self._lock:
             for attempt in range(2):
                 try:

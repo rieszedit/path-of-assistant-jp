@@ -609,8 +609,6 @@ async def overlay_compare_item_endpoint(req: OverlayCompareRequest):
     pob_calc = None
     build_xml = read_build_xml(loaded_build) if pob_engine.available() else None
     jp = item_ja.convert(req.raw_text) if item_ja.HEADER.search(req.raw_text) else None
-    if jp and (not jp.name or "--------" not in req.raw_text):
-        raise HTTPException(status_code=400, detail="装備のテキストを先頭からコピーしてください。")
     english = is_english_item(req.raw_text)
     pob_text = None
     if build_xml:
@@ -640,7 +638,7 @@ async def overlay_compare_item_endpoint(req: OverlayCompareRequest):
     if character and not english:
         character["translated"] = True
     if jp and build_xml and not jp.unknown and not pob_calc:
-        comparison["warnings"].append("PoB2で計算できませんでした。装備単体の数値を表示しています。")
+        comparison["warnings"].append("PoB2で計算できませんでした。ビルドのツリーに対応するPoB2か確認してください。")
     if build_xml and not pob_text and not jp:
         # Preserve the upstream translation fallback for other supported clients.
         comparison["character_pending"] = True

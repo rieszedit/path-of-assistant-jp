@@ -180,3 +180,36 @@ def test_japanese_matches_english_with_real_pob():
         assert any(slot["slot"] == "Weapon 1" for slot in jp["slots"])
     finally:
         engine.shutdown()
+
+
+def test_old_pob_does_not_silently_use_a_different_tree(tmp_path):
+    from app.pob_engine import supports_build_tree
+    xml = '<PathOfBuilding2><Tree activeSpec="2"><Spec treeVersion="0_5"/><Spec treeVersion="1_0"/></Tree></PathOfBuilding2>'
+    assert not supports_build_tree(tmp_path, xml)
+    tree = tmp_path / "TreeData/1_0/tree.lua"
+    tree.parent.mkdir(parents=True)
+    tree.touch()
+    assert supports_build_tree(tmp_path, xml)
+
+
+def test_windows_clipboard_watch_to_fastapi(monkeypatch):
+    import overlay_app as native
+    mock_api(monkeypatch)
+    client = TestClient(main.app)
+    # Exercise the real poll and switching logic without opening the user's clipboard or changing focus.
+    monkeypatch.setattr(native, "_get_clipboard_seq", lambda: 12)
+    monkeypatch.setattr(native, "_read_clipboard_text", lambda: BOW.replace("\\n", "\\r\\n"))
+    controller = native.OverlayController(8765)
+    controller._last_clip_seq = 11
+    results = []
+    def post(url, body, timeout):
+        assert body["source"] == "clipboard"
+        result = client.post("/api/overlay/compare-item", json=body).json()
+        results.append(result)
+        return result
+    monkeypatch.setattr(native, "_http_post_json", post)
+    monkeypatch.setattr(controller, "set_mode", lambda mode, activate: results.append((mode, activate)))
+    monkeypatch.setattr(controller._stop_event, "is_set", iter([False, True]).__next__)
+    controller._clipboard_and_focus_loop()
+    assert results[0]["comparison"]["candidate"]["dps"]["total_dps"] == 270
+    assert results[1] == ("compare", False)
