@@ -21,7 +21,8 @@ from app.agent import stream_poe2_chat
 from app.cache import cache
 from app.config import get_settings
 from app.item_compare import compare_item_against_build
-from app.item_parser import parse_poe2_items
+from app.item_parser import ITEM_CLASS_PREFIXES, RARITY_PREFIXES, parse_poe2_items
+from app import item_ja
 from app.item_translate import is_english_item, translate_item_to_english
 from app.mobalytics_parser import fetch_and_parse_mobalytics_build
 from app.overlay_state import overlay_hub
@@ -596,13 +597,25 @@ async def _overlay_translated_character_dps(
 @app.post("/api/overlay/compare-item")
 async def overlay_compare_item_endpoint(req: OverlayCompareRequest):
     """Parse a PoE 2 Ctrl+C item, compare against equipped PoB2 gear, and broadcast to the Overlay HUD."""
+    text = req.raw_text.lstrip("\ufeff \r\n\t")
+    if not (text.startswith(ITEM_CLASS_PREFIXES + RARITY_PREFIXES) or item_ja.HEADER.match(text)):
+        raise HTTPException(status_code=400, detail="ゲーム内でコピーした装備を先頭から貼り付けてください。")
+    items = parse_poe2_items(text)
+    if len(items) != 1 or not items[0].get("name") or not items[0].get("rarity"):
+        raise HTTPException(status_code=400, detail="装備比較では装備を1件ずつ貼り付けてください。")
     active_session = _resolve_active_overlay_session(req.session_id)
     loaded_build = active_session.get("loaded_build") if active_session else None
     # Exact character stats from the user's own PoB2 install (None when PoB2 is missing)
     pob_calc = None
     build_xml = read_build_xml(loaded_build) if pob_engine.available() else None
+    jp = item_ja.convert(req.raw_text) if item_ja.HEADER.search(req.raw_text) else None
+    if jp and (not jp.name or "--------" not in req.raw_text):
+        raise HTTPException(status_code=400, detail="装備のテキストを先頭からコピーしてください。")
     english = is_english_item(req.raw_text)
-    if build_xml and english:
+    if build_xml and jp:
+        if not jp.unknown:
+            pob_calc = await asyncio.to_thread(pob_engine.compare_item, build_xml, jp.normalized)
+    elif build_xml and english:
         pob_calc = await asyncio.to_thread(pob_engine.compare_item, build_xml, req.raw_text)
     try:
         comparison = compare_item_against_build(
@@ -614,7 +627,9 @@ async def overlay_compare_item_endpoint(req: OverlayCompareRequest):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
-    if build_xml and not english:
+    if jp and build_xml and not jp.unknown and not pob_calc:
+        comparison["warnings"].append("PoB2で計算できませんでした。装備単体の数値を表示しています。")
+    if build_xml and not english and not jp:
         # PoB2 only reads English items: show the instant result now, then translate in the
         # background and update the same card with PoB2's character DPS.
         comparison["character_pending"] = True

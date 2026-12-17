@@ -20,6 +20,9 @@ export interface ChatMessagePayload {
 }
 
 export interface ParsedPoEItem {
+  local_class?: string;
+  english_base?: string | null;
+  untranslated?: string[];
   item_class?: string;
   rarity?: string;
   name?: string;
@@ -222,7 +225,7 @@ const API_BASE =
 
 export async function listSessions(): Promise<SessionSummary[]> {
   const res = await fetch(`${API_BASE}/api/sessions`);
-  if (!res.ok) throw new Error(`Failed to list sessions (${res.status})`);
+  if (!res.ok) throw new Error(`セッション一覧を取得できませんでした (${res.status})`);
   const data = await res.json();
   return data.sessions || [];
 }
@@ -238,13 +241,13 @@ export async function createSession(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ title, character_memory, env_key, env_title }),
   });
-  if (!res.ok) throw new Error(`Failed to create session (${res.status})`);
+  if (!res.ok) throw new Error(`セッションを作成できませんでした (${res.status})`);
   return res.json();
 }
 
 export async function getSession(sessionId: string): Promise<SessionDetail> {
   const res = await fetch(`${API_BASE}/api/sessions/${sessionId}`);
-  if (!res.ok) throw new Error(`Failed to load session (${res.status})`);
+  if (!res.ok) throw new Error(`セッションを読み込みできませんでした (${res.status})`);
   return res.json();
 }
 
@@ -257,7 +260,7 @@ export async function updateSession(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(patch),
   });
-  if (!res.ok) throw new Error(`Failed to update session (${res.status})`);
+  if (!res.ok) throw new Error(`セッションを更新できませんでした (${res.status})`);
   return res.json();
 }
 
@@ -265,7 +268,7 @@ export async function deleteSession(sessionId: string): Promise<void> {
   const res = await fetch(`${API_BASE}/api/sessions/${sessionId}`, {
     method: "DELETE",
   });
-  if (!res.ok) throw new Error(`Failed to delete session (${res.status})`);
+  if (!res.ok) throw new Error(`セッションを削除できませんでした (${res.status})`);
 }
 
 export async function parsePoE2Items(rawText: string): Promise<ParsedPoEItem[]> {
@@ -275,7 +278,7 @@ export async function parsePoE2Items(rawText: string): Promise<ParsedPoEItem[]> 
     body: JSON.stringify({ raw_text: rawText }),
   });
   if (!res.ok) {
-    throw new Error(`Failed to parse item (${res.status})`);
+    throw new Error(`アイテムを解析できませんでした (${res.status})`);
   }
   const data = await res.json();
   return data.items || [];
@@ -283,7 +286,7 @@ export async function parsePoE2Items(rawText: string): Promise<ParsedPoEItem[]> 
 
 export async function getPassiveTreeLayout(): Promise<TreeLayoutData> {
   const res = await fetch(`${API_BASE}/api/passive-tree/layout`);
-  if (!res.ok) throw new Error(`Failed to load passive tree layout (${res.status})`);
+  if (!res.ok) throw new Error(`パッシブツリーを読み込みできませんでした (${res.status})`);
   return res.json();
 }
 
@@ -298,7 +301,7 @@ export async function syncLocalPoB2Build(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: `Error (${res.status})` }));
-    throw new Error(err.detail || `Failed to refresh local PoB2 build (${res.status})`);
+    throw new Error(err.detail || `ローカルのPoB2ビルドを更新できませんでした (${res.status})`);
   }
   return res.json();
 }
@@ -314,7 +317,7 @@ export async function importPoB2Build(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: `Error (${res.status})` }));
-    throw new Error(err.detail || `Failed to import PoB2 character (${res.status})`);
+    throw new Error(err.detail || `PoB2のキャラクターをインポートできませんでした (${res.status})`);
   }
   return res.json();
 }
@@ -330,7 +333,7 @@ export async function parseMobalyticsBuild(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: `Error (${res.status})` }));
-    throw new Error(err.detail || `Failed to load Mobalytics build (${res.status})`);
+    throw new Error(err.detail || `Mobalyticsのビルドを読み込みできませんでした (${res.status})`);
   }
   return res.json();
 }
@@ -362,7 +365,7 @@ export async function streamChat(
   });
 
   if (!res.ok || !res.body) {
-    const errText = await res.text().catch(() => "Unknown server error");
+    const errText = await res.text().catch(() => "サーバーでエラーが発生しました");
     onEvent({ type: "error", message: `API error (${res.status}): ${errText}` });
     return;
   }
@@ -525,7 +528,7 @@ export async function getOverlayState(
 ): Promise<OverlayStateResponse> {
   const qs = sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : "";
   const res = await fetch(`${API_BASE}/api/overlay/state${qs}`);
-  if (!res.ok) throw new Error(`Failed to fetch overlay state (${res.status})`);
+  if (!res.ok) throw new Error(`オーバーレイの状態を取得できませんでした (${res.status})`);
   return res.json();
 }
 
@@ -548,7 +551,7 @@ export async function compareOverlayItem(
     }),
   });
   if (!res.ok) {
-    let detail = `Item compare failed (${res.status})`;
+    let detail = `装備を比較できませんでした (${res.status})`;
     try {
       const err = await res.json();
       if (err?.detail) detail = err.detail;
@@ -574,7 +577,7 @@ export async function updateOverlayConfig(patch: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(patch),
   });
-  if (!res.ok) throw new Error(`Failed to update overlay config (${res.status})`);
+  if (!res.ok) throw new Error(`オーバーレイの設定を更新できませんでした (${res.status})`);
   return res.json();
 }
 
@@ -591,7 +594,7 @@ export async function launchInGameOverlay(): Promise<{
     method: "POST",
   });
   if (!res.ok) {
-    let detail = `Failed to launch overlay (${res.status})`;
+    let detail = `オーバーレイを起動できませんでした (${res.status})`;
     try {
       const err = await res.json();
       if (err?.detail) detail = err.detail;

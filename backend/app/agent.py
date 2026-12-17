@@ -70,7 +70,7 @@ You have FULL multi-turn tool access — NEVER guess or say "I don't have data" 
 2. **Live Web Search (`{search_tool}` & `{fetch_tool}`)**:
    - Use `{search_tool}` for **latest patch notes, current league mechanics (e.g. 1.0.0 Conquerors of Wraeclast), recent buffs/nerfs, and anything not found in `poe2_tool.py`**.
    - Prefer authoritative sources: `poe2wiki.net`, `pathofexile.com`, `poe2db.tw`{mobalytics_hint}.
-   - If the user asks in Turkish, translate your search queries into **English** PoE 2 terms!
+   - If the user asks in Turkish or Japanese, translate your search queries into **English** PoE 2 terms!
 
 ## Strict Rules
 - NEVER modify, create, or delete any files. Only read/query data using `poe2_tool.py`, `{search_tool}`, and `{fetch_tool}`.
@@ -208,8 +208,12 @@ def _detect_class_and_nodes(text: str) -> tuple[str | None, str | None, list[str
     tree = get_passive_tree()
     lower = text.lower()
 
-    # Map common Turkish class words to PoE 2 English classes
-    tr_class_map = {
+    # Localized aliases for tree routing
+    class_aliases = {
+        "レンジャー": "Ranger", "ウォーリアー": "Warrior", "ウィッチ": "Witch",
+        "モンク": "Monk", "ソーサレス": "Sorceress", "マーセナリー": "Mercenary",
+        "ハントレス": "Huntress", "ドルイド": "Druid", "デュエリスト": "Duelist",
+        "シャドウ": "Shadow",
         "okçu": "Ranger",
         "okcu": "Ranger",
         "büyücü": "Sorceress",
@@ -239,8 +243,8 @@ def _detect_class_and_nodes(text: str) -> tuple[str | None, str | None, list[str
                 break
 
     if not detected_class:
-        for tr_word, eng_cls in tr_class_map.items():
-            if tr_word in lower:
+        for alias, eng_cls in class_aliases.items():
+            if alias in lower:
                 detected_class = eng_cls
                 break
 
@@ -607,6 +611,12 @@ def _looks_turkish(text: str) -> bool:
 
 def _language_directive(latest_user_text: str) -> str:
     """Closing reminder placed after the user's message, where every CLI's model honours it."""
+    if re.search(r"[\u3040-\u30ff\u3400-\u9fff]", latest_user_text):
+        return (
+            "Answer in Japanese. Use Japanese item and skill names with their English names "
+            "when known. Use English for wiki searches. Distinguish weapon DPS from character DPS. "
+            "Flag any untranslated modifiers or missing build information."
+        )
     if _looks_turkish(latest_user_text):
         return (
             "IMPORTANT: The user wrote in Turkish. Write your entire answer in Turkish. "

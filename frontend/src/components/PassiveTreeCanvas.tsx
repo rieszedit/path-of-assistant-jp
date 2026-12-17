@@ -16,6 +16,12 @@ interface PassiveTreeCanvasProps {
 
 let cachedLayout: TreeLayoutData | null = null;
 
+function passiveLabel(type: string): string {
+  if (type === "keystone") return "キーストーン";
+  if (type === "notable") return "ノータブル";
+  return "パッシブ";
+}
+
 export default function PassiveTreeCanvas({
   selectedIds,
   onSelectElement,
@@ -280,12 +286,7 @@ export default function PassiveTreeCanvas({
         onSelectElement({
           kind: "passive",
           name: hit.n,
-          subtitle:
-            hit.t === "keystone"
-              ? "Keystone"
-              : hit.t === "notable"
-              ? "Notable"
-              : "Passive Node",
+          subtitle: passiveLabel(hit.t),
           data: { id: hit.id, name: hit.n, type: hit.t, stats: hit.s },
         });
       }
@@ -305,7 +306,7 @@ export default function PassiveTreeCanvas({
       {loading && (
         <div className="absolute inset-0 z-10 flex items-center justify-center gap-2 bg-black/70 text-xs text-[#dfba78]">
           <Loader2 className="h-4 w-4 animate-spin" />
-          Loading PoE 2 Passive Tree (v1.0)...
+          パッシブツリーを読み込み中…
         </div>
       )}
 
@@ -314,21 +315,21 @@ export default function PassiveTreeCanvas({
         <button
           onClick={() => zoomBy(1.28)}
           className="flex h-8 w-8 items-center justify-center rounded-md border border-[#3a1e20] bg-[#160d10]/90 text-[#f3e9dc] transition hover:border-[#dfba78]"
-          title="Zoom in"
+          title="拡大"
         >
           <Plus className="h-4 w-4" />
         </button>
         <button
           onClick={() => zoomBy(0.78)}
           className="flex h-8 w-8 items-center justify-center rounded-md border border-[#3a1e20] bg-[#160d10]/90 text-[#f3e9dc] transition hover:border-[#dfba78]"
-          title="Zoom out"
+          title="縮小"
         >
           <Minus className="h-4 w-4" />
         </button>
         <button
           onClick={centerOnBuild}
           className="flex h-8 w-8 items-center justify-center rounded-md border border-[#3a1e20] bg-[#160d10]/90 text-[#dfba78] transition hover:border-[#dfba78]"
-          title="Center on build path"
+          title="取得済みノードを中央に表示"
         >
           <Crosshair className="h-4 w-4" />
         </button>
@@ -338,10 +339,10 @@ export default function PassiveTreeCanvas({
       <div className="pointer-events-none absolute right-3.5 top-3.5 z-10 rounded-md border border-[#2c1618] bg-[#0d0809]/85 px-2.5 py-1.5 text-[11px] text-[#b8a5a1]">
         {selectedIds.length > 0 ? (
           <span>
-            Build path: <strong className="text-[#f0c665]">{selectedIds.length} nodes</strong> — click any node to ask
+            取得済み <strong className="text-[#f0c665]">{selectedIds.length}個</strong> ・ ノードをクリックして質問
           </span>
         ) : (
-          <span>Zoom, pan, and click any passive node to ask about it</span>
+          <span>ホイールで拡大・縮小、ドラッグで移動、クリックで質問</span>
         )}
       </div>
 
@@ -372,7 +373,7 @@ export default function PassiveTreeCanvas({
               {hovered.node.n}
             </span>
             <span className="rounded bg-[#1e130b] px-1.5 py-0.5 text-[9px] uppercase text-[#e2b66d]">
-              {hovered.node.t}
+              {passiveLabel(hovered.node.t)}
             </span>
           </div>
           {hovered.node.s.length > 0 && (
@@ -382,7 +383,7 @@ export default function PassiveTreeCanvas({
               ))}
             </ul>
           )}
-          <div className="mt-1.5 text-[10px] text-[#9c8985]">Click to attach to chat</div>
+          <div className="mt-1.5 text-[10px] text-[#9c8985]">クリックでチャットに添付</div>
         </div>
       )}
     </div>

@@ -12,7 +12,7 @@ _TIMESTAMP_PREFIX = r"^(?P<ts>\d{4}/\d{2}/\d{2}\s+\d{2}:\d{2}:\d{2})\s+.*?\]\s*"
 
 ZONE_ENTERED_RE = re.compile(
     _TIMESTAMP_PREFIX
-    + r":\s*(?:You have entered\s+(?P<zone>.+?)\.|(?P<zone_tr>.+?)\s+bölgesine girdiniz\.)\s*$",
+    + r":\s*(?:You have entered\s+(?P<zone>.+?)\.|(?P<zone_tr>.+?)\s+bölgesine girdiniz\.|(?P<zone_ja>.+?)に入りました。?)\s*$",
     re.IGNORECASE,
 )
 
@@ -26,6 +26,11 @@ LEVEL_UP_RE = re.compile(
     _TIMESTAMP_PREFIX
     + r":\s*(?P<name>[^\s(]+)\s+\((?P<cls>[^)]+)\)\s+(?:is now level|artık seviye)\s+(?P<level>\d+)\s*$",
     re.IGNORECASE,
+)
+
+LEVEL_UP_JA_RE = re.compile(
+    _TIMESTAMP_PREFIX
+    + r":\s*(?P<name>[^\s(]+)\s*\((?P<cls>[^)]+)\)\s*は(?:現在)?レベル\s*(?P<level>\d+)\s*(?:になりました|です)。?\s*$"
 )
 
 AREA_GEN_RE = re.compile(
@@ -132,7 +137,7 @@ def parse_client_log_line(line: str) -> dict[str, Any] | None:
 
     m_zone = ZONE_ENTERED_RE.match(stripped)
     if m_zone:
-        zone = (m_zone.group("zone") or m_zone.group("zone_tr") or "").strip()
+        zone = (m_zone.group("zone") or m_zone.group("zone_tr") or m_zone.group("zone_ja") or "").strip()
         if zone:
             return {
                 "event": "zone_entered",
@@ -150,7 +155,7 @@ def parse_client_log_line(line: str) -> dict[str, Any] | None:
                 "zone": zone,
             }
 
-    m_level = LEVEL_UP_RE.match(stripped)
+    m_level = LEVEL_UP_RE.match(stripped) or LEVEL_UP_JA_RE.match(stripped)
     if m_level:
         return {
             "event": "level_up",

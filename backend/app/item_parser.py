@@ -3,6 +3,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from app import item_ja
+
 SECTION_SEP = "--------"
 
 RANGE_RE = re.compile(r"(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)")
@@ -74,6 +76,12 @@ HIGHLIGHT_PATTERNS = {
 }
 
 
+def unconditional_mod(mod: str) -> str:
+    """Strip metadata only. A conditional effect must never count as a permanent stat."""
+    return re.sub(r"(?:\s*\((?:implicit|enchant|rune|crafted|fractured|desecrated|corrupted)\))+$",
+                  "", item_ja.ROLL.sub("", mod.strip()), flags=re.I)
+
+
 def _avg_ranges(text: str) -> float:
     total = 0.0
     for low, high in RANGE_RE.findall(text):
@@ -90,13 +98,29 @@ def is_poe_item_text(text: str) -> bool:
     """Quickly detect whether a string contains a PoE 2 Ctrl+C item block (English, Turkish, or other locales)."""
     if SECTION_SEP not in text:
         return False
-    return any(prefix in text for prefix in RARITY_PREFIXES) or any(
+    return bool(item_ja.HEADER.search(text)) or any(prefix in text for prefix in RARITY_PREFIXES) or any(
         prefix in text for prefix in ITEM_CLASS_PREFIXES
     )
 
 
 def parse_single_item(raw_text: str) -> dict[str, Any]:
     """Deterministically parse a single PoE 2 Ctrl+C item block and compute exact DPS & key stats."""
+    if not item_ja.HEADER.search(raw_text):
+        return _parse_normalized(raw_text)
+    jp = item_ja.convert(raw_text)
+    result = _parse_normalized(jp.normalized)
+    result["locale"] = "ja"
+    result["local_class"] = jp.item_class
+    result["english_base"] = result.get("base_type")
+    result["name"], result["base_type"] = jp.name, jp.base
+    result["english_mods"] = result.get("mods", [])
+    result["mods"] = list(jp.mods)
+    if jp.unknown:
+        result["untranslated"] = list(jp.unknown)
+    return result
+
+
+def _parse_normalized(raw_text: str) -> dict[str, Any]:
     cleaned = raw_text.strip().replace("\r\n", "\n")
     sections = [
         [line.strip() for line in part.strip().split("\n") if line.strip()]
@@ -230,6 +254,7 @@ def parse_single_item(raw_text: str) -> dict[str, Any]:
                     "Yuvalar:",
                     "Yuva:",
                     "Note:",
+                    "Charm Slots:",
                     "Not:",
                 )
             ):
@@ -282,7 +307,8 @@ def parse_single_item(raw_text: str) -> dict[str, Any]:
     highlights: dict[str, int] = {}
 
     for mod in result["mods"]:
-        all_ele_match = RES_PATTERNS["all_elemental"].search(mod)
+        mod = unconditional_mod(mod)
+        all_ele_match = RES_PATTERNS["all_elemental"].fullmatch(mod)
         if all_ele_match:
             val = int(all_ele_match.group(1) or all_ele_match.group(2))
             res_totals["fire"] += val
@@ -290,12 +316,12 @@ def parse_single_item(raw_text: str) -> dict[str, Any]:
             res_totals["lightning"] += val
 
         for elem in ("fire", "cold", "lightning", "chaos"):
-            m = RES_PATTERNS[elem].search(mod)
+            m = RES_PATTERNS[elem].fullmatch(mod)
             if m:
                 res_totals[elem] += int(m.group(1) or m.group(2))
 
         for stat_key, pattern in HIGHLIGHT_PATTERNS.items():
-            m = pattern.search(mod)
+            m = pattern.fullmatch(mod)
             if m:
                 highlights[stat_key] = highlights.get(stat_key, 0) + int(m.group(1))
 
@@ -323,8 +349,8 @@ def parse_poe2_items(raw_text: str) -> list[dict[str, Any]]:
     if not normalized:
         return []
 
-    # Split when multiple items are pasted sequentially (each starts with Item Class: or Eşya Sınıfı:)
-    chunks = re.split(r"(?=(?:^|\n)(?:Item Class|Eşya Sınıfı):)", normalized)
+    # Split mixed-language copies at the start of each item class line.
+    chunks = re.split(r"(?m)(?=^[ \t\ufeff]*(?:Item Class|Eşya Sınıfı|アイテムクラス)[ \t]*[:：])", normalized)
     items: list[dict[str, Any]] = []
     for chunk in chunks:
         chunk = chunk.strip()

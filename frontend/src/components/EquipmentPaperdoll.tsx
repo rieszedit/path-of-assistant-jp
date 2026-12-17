@@ -1,5 +1,7 @@
 "use client";
 
+import { slotLabel, rarityLabel } from "@/lib/itemLabels";
+
 import { useState } from "react";
 import { GripVertical, Shield } from "lucide-react";
 import { AttachedBuildElement, MobalyticsItem } from "@/lib/api";
@@ -14,7 +16,7 @@ function makeItemElement(item: MobalyticsItem): AttachedBuildElement {
   return {
     kind: "item",
     name: item.name,
-    subtitle: `${item.slot_label}${item.is_unique ? " • Unique" : ""}`,
+    subtitle: `${slotLabel(item.slot, item.slot_label)}${item.is_unique ? " • ユニーク" : ""}`,
     icon_url: item.icon_url,
     data: item as unknown as Record<string, unknown>,
   };
@@ -89,7 +91,7 @@ function SlotBox({
           </div>
         </>
       ) : (
-        <span className="text-[10px] text-[#5e515c]">{label}</span>
+        <span className="px-1 text-center text-[10px] text-[#968986]">{label}</span>
       )}
     </div>
   );
@@ -109,8 +111,7 @@ export default function EquipmentPaperdoll({
   return (
     <div className="flex flex-col items-center py-4 [overflow-anchor:none]">
       <div className="mb-3 text-xs text-[#9c8985]">
-        <span className="text-[#dfba78]">Drag</span> or <span className="text-[#dfba78]">click</span>{" "}
-        any gear piece to ask Assistant about its role, synergies, or upgrades.
+        装備を<span className="text-[#dfba78]">クリック</span>するかチャットに<span className="text-[#dfba78]">ドラッグ</span>すると、相性や更新候補を相談できます。
       </div>
 
       {/* Authentic PoE 2 Character Equipment Paperdoll */}
@@ -121,7 +122,7 @@ export default function EquipmentPaperdoll({
           {/* Main Hand (col 1, rows 1-2) */}
           <SlotBox
             item={bySlot.mainHand}
-            label="Main Hand"
+            label="メインハンド"
             className="col-start-1 row-start-1 row-span-2"
             onSelect={onSelectElement}
             onHover={setHovered}
@@ -130,7 +131,7 @@ export default function EquipmentPaperdoll({
           {/* Helmet (col 3, row 1) */}
           <SlotBox
             item={bySlot.helmet}
-            label="Helmet"
+            label="兜"
             className="col-start-3 row-start-1"
             onSelect={onSelectElement}
             onHover={setHovered}
@@ -139,7 +140,7 @@ export default function EquipmentPaperdoll({
           {/* Off Hand (col 5, rows 1-2) */}
           <SlotBox
             item={bySlot.offHand}
-            label="Off Hand"
+            label="オフハンド"
             className="col-start-5 row-start-1 row-span-2"
             onSelect={onSelectElement}
             onHover={setHovered}
@@ -148,7 +149,7 @@ export default function EquipmentPaperdoll({
           {/* Left Ring (col 2, row 2) */}
           <SlotBox
             item={bySlot.leftRing}
-            label="Ring"
+            label="指輪"
             className="col-start-2 row-start-2"
             onSelect={onSelectElement}
             onHover={setHovered}
@@ -157,7 +158,7 @@ export default function EquipmentPaperdoll({
           {/* Body Armour (col 3, rows 2-3) */}
           <SlotBox
             item={bySlot.body}
-            label="Body Armour"
+            label="鎧"
             className="col-start-3 row-start-2 row-span-2"
             onSelect={onSelectElement}
             onHover={setHovered}
@@ -167,7 +168,7 @@ export default function EquipmentPaperdoll({
           <div className="col-start-4 row-start-1 flex items-end">
             <SlotBox
               item={bySlot.amulet}
-              label="Amulet"
+              label="首飾り"
               className="h-[58px] w-full"
               onSelect={onSelectElement}
               onHover={setHovered}
@@ -177,7 +178,7 @@ export default function EquipmentPaperdoll({
           {/* Right Ring (col 4, row 2) */}
           <SlotBox
             item={bySlot.rightRing}
-            label="Ring"
+            label="指輪"
             className="col-start-4 row-start-2"
             onSelect={onSelectElement}
             onHover={setHovered}
@@ -187,7 +188,7 @@ export default function EquipmentPaperdoll({
           <div className="col-start-1 col-span-2 row-start-3 flex justify-end">
             <SlotBox
               item={bySlot.gloves}
-              label="Gloves"
+              label="手袋"
               className="h-full w-[112px]"
               onSelect={onSelectElement}
               onHover={setHovered}
@@ -198,7 +199,7 @@ export default function EquipmentPaperdoll({
           <div className="col-start-4 col-span-2 row-start-3 flex justify-start">
             <SlotBox
               item={bySlot.boots}
-              label="Boots"
+              label="ブーツ"
               className="h-full w-[112px]"
               onSelect={onSelectElement}
               onHover={setHovered}
@@ -208,7 +209,7 @@ export default function EquipmentPaperdoll({
           {/* Belt (col 3, row 4) */}
           <SlotBox
             item={bySlot.belt}
-            label="Belt"
+            label="ベルト"
             className="col-start-3 row-start-4"
             onSelect={onSelectElement}
             onHover={setHovered}
@@ -219,35 +220,35 @@ export default function EquipmentPaperdoll({
         <div className="mt-4 flex items-end justify-center gap-2.5 border-t border-[#241316] pt-4">
           <SlotBox
             item={bySlot.flask1}
-            label="Flask 1"
+            label="フラスコ1"
             className="h-[88px] w-[54px]"
             onSelect={onSelectElement}
             onHover={setHovered}
           />
           <SlotBox
             item={bySlot.charm1}
-            label="Charm 1"
+            label="チャーム1"
             className="h-[54px] w-[54px]"
             onSelect={onSelectElement}
             onHover={setHovered}
           />
           <SlotBox
             item={bySlot.charm2}
-            label="Charm 2"
+            label="チャーム2"
             className="h-[54px] w-[54px]"
             onSelect={onSelectElement}
             onHover={setHovered}
           />
           <SlotBox
             item={bySlot.charm3}
-            label="Charm 3"
+            label="チャーム3"
             className="h-[54px] w-[54px]"
             onSelect={onSelectElement}
             onHover={setHovered}
           />
           <SlotBox
             item={bySlot.flask2}
-            label="Flask 2"
+            label="フラスコ2"
             className="h-[88px] w-[54px]"
             onSelect={onSelectElement}
             onHover={setHovered}
@@ -269,7 +270,7 @@ export default function EquipmentPaperdoll({
                 {hovered.name}
               </span>
               <span className="shrink-0 rounded border border-[#3a1c1e] bg-[#160b0c] px-2 py-0.5 text-[10px] text-[#b59d9e]">
-                {hovered.slot_label} • {hovered.rarity}
+                {slotLabel(hovered.slot, hovered.slot_label)} • {rarityLabel(hovered.rarity)}
               </span>
             </div>
             {hovered.stats.length > 0 && (
@@ -285,7 +286,7 @@ export default function EquipmentPaperdoll({
           </div>
         ) : (
           <div className="flex h-full items-center justify-center text-[#7c6a66]">
-            Hover an item to inspect its stats, or drag / click it to ask in chat.
+            装備にカーソルを合わせると性能を確認できます。
           </div>
         )}
       </div>

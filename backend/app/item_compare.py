@@ -8,6 +8,7 @@ from app.item_parser import (
     RES_PATTERNS,
     parse_poe2_items,
     parse_single_item,
+    unconditional_mod,
 )
 from app.weapon_dps import weapon_dps_from_base
 
@@ -31,6 +32,7 @@ WEAPON_CLASSES = {
     "claws",
     "flails",
     "traps",
+    "talismans",
     # Turkish
     "yay",
     "yaylar",
@@ -285,7 +287,8 @@ def _extract_metrics_from_equipped(equipped: dict[str, Any]) -> dict[str, Any]:
     highlights: dict[str, int] = {}
 
     for mod in mods:
-        all_ele = RES_PATTERNS["all_elemental"].search(mod)
+        mod = unconditional_mod(mod)
+        all_ele = RES_PATTERNS["all_elemental"].fullmatch(mod)
         if all_ele:
             val = int(all_ele.group(1) or all_ele.group(2))
             res_totals["fire"] += val
@@ -293,12 +296,12 @@ def _extract_metrics_from_equipped(equipped: dict[str, Any]) -> dict[str, Any]:
             res_totals["lightning"] += val
 
         for elem in ("fire", "cold", "lightning", "chaos"):
-            m = RES_PATTERNS[elem].search(mod)
+            m = RES_PATTERNS[elem].fullmatch(mod)
             if m:
                 res_totals[elem] += int(m.group(1) or m.group(2))
 
         for stat_key, pat in HIGHLIGHT_PATTERNS.items():
-            m = pat.search(mod)
+            m = pat.fullmatch(mod)
             if m:
                 highlights[stat_key] = highlights.get(stat_key, 0) + int(m.group(1))
 
@@ -452,7 +455,7 @@ def character_impact_from_pob(
     return impact
 
 
-def compare_item_against_build(
+def _compare_item_against_build(
     raw_text: str,
     loaded_build: dict[str, Any] | None = None,
     slot_override: str | None = None,
@@ -674,3 +677,42 @@ def compare_item_against_build(
         "warnings": warnings,
         "summary": summary,
     }
+
+def compare_item_against_build(
+    raw_text: str,
+    loaded_build: dict[str, Any] | None = None,
+    slot_override: str | None = None,
+    pob_calc: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Localize feedback and never grade a partially decoded Japanese item as an upgrade."""
+    result = _compare_item_against_build(raw_text, loaded_build, slot_override, pob_calc)
+    candidate = result["candidate"]
+    if candidate.get("locale") != "ja":
+        return result
+    result["warnings"] = [
+        msg.replace("Fire Res drops below cap", "火耐性が上限を下回ります")
+        .replace("Lightning Res drops below cap", "雷耐性が上限を下回ります")
+        .replace("Cold Res drops below cap", "冷気耐性が上限を下回ります")
+        .replace("Your main skill cannot use this item (PoB2: 0 DPS).", "メインスキルでこの装備を使えません（PoB2でDPS 0）。")
+        for msg in result["warnings"]
+    ]
+    if missing := candidate.get("untranslated"):
+        result["warnings"].insert(0, "未対応の項目があるため判定を保留しました。 " + " / ".join(missing[:4]))
+        result["verdict"] = "inspect"
+    character = result["deltas"].get("character")
+    if character:
+        character["translated"] = True
+        if character["unsupported"]:
+            result["verdict"] = "inspect"
+            result["warnings"].append("PoB2が一部の効果を読み取れませんでした。数値は参考値です。")
+    if not result["equipped"]:
+        result["summary"] = "比較できる装備がありません。PoB2ビルドと装備部位を確認してください。"
+    else:
+        verdict = {"inspect": "判定保留", "upgrade": "強化", "downgrade": "弱体化", "sidegrade": "同等"}
+        parts = [verdict[result["verdict"]]]
+        if character and character.get("dps_pct") is not None:
+            parts.append(f"PoB2 キャラクターDPS {character['dps_pct']:+g}%")
+        if "dps" in result["deltas"]:
+            parts.append(f"武器DPS {result['deltas']['dps']['pct']:+g}%")
+        result["summary"] = " / ".join(parts + result["warnings"][:1])
+    return result

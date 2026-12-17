@@ -18,7 +18,7 @@ export default function SkillsGrid({
   const makeSkillElement = (skill: MobalyticsSkill): AttachedBuildElement => ({
     kind: "skill",
     name: skill.name,
-    subtitle: `${skill.supports.length} ${skill.supports.length === 1 ? "Support Gem" : "Support Gems"}`,
+    subtitle: `サポートジェム ${skill.supports.length}個`,
     icon_url: skill.icon_url,
     data: skill as unknown as Record<string, unknown>,
   });
@@ -35,23 +35,23 @@ export default function SkillsGrid({
         <div className="flex flex-wrap items-center gap-4">
           {gemRequirements && (
             <div className="flex items-center gap-2">
-              <span className="text-[#9c8985]">Support gem requirements:</span>
+              <span className="text-[#9c8985]">サポートジェムの必要能力値</span>
               <span className="font-semibold text-[#e05b5b]">
-                Str {gemRequirements.str ?? 0}
+                筋力 {gemRequirements.str ?? 0}
               </span>
               <span className="text-[#5a2c30]">•</span>
               <span className="font-semibold text-[#69c97a]">
-                Dex {gemRequirements.dex ?? 0}
+                器用さ {gemRequirements.dex ?? 0}
               </span>
               <span className="text-[#5a2c30]">•</span>
               <span className="font-semibold text-[#7b9cf5]">
-                Int {gemRequirements.int ?? 0}
+                知性 {gemRequirements.int ?? 0}
               </span>
             </div>
           )}
         </div>
         <span className="text-[11px] text-[#8c7470]">
-          Drag or click a skill card to ask in chat
+          スキルをクリックするかチャットへドラッグして質問できます。
         </span>
       </div>
 
@@ -86,7 +86,7 @@ export default function SkillsGrid({
                     {skill.name}
                   </div>
                   <div className="text-[11px] text-[#9c8985]">
-                    {skill.supports.length} {skill.supports.length === 1 ? "support gem" : "support gems"}
+                    サポートジェム {skill.supports.length}個
                   </div>
                 </div>
                 <GripVertical className="h-4 w-4 text-[#6e5557] opacity-40 group-hover:opacity-100" />
@@ -95,7 +95,7 @@ export default function SkillsGrid({
               {/* Linked Support Gems */}
               <div className="space-y-2 p-3">
                 {skill.supports.length === 0 ? (
-                  <div className="py-1 text-xs text-[#6e5a57]">No linked support gems</div>
+                  <div className="py-1 text-xs text-[#6e5a57]">サポートジェムなし</div>
                 ) : (
                   skill.supports.map((sub) => (
                     <div

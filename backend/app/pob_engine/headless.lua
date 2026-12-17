@@ -152,7 +152,10 @@ function poa_compare(itemText)
 		return json.encode({ ok = false, error = "No build loaded." })
 	end
 	local itemsTab = build.itemsTab
-	local item = new("Item"):Item((itemText:gsub("\r\n", "\n")))
+	-- PoB2 0.22 constructs directly. Newer releases expose Item:Item instead.
+	local raw = itemText:gsub("\r\n", "\n")
+	local instance = new("Item")
+	local item = instance.Item and instance:Item(raw) or new("Item", raw)
 	if not item.base then
 		return json.encode({ ok = false, error = "PoB2 could not read this item." })
 	end
@@ -161,12 +164,13 @@ function poa_compare(itemText)
 	local useFullDPS = (calcBase and (calcBase.FullDPS or 0) > 0) or false
 	local base = useFullDPS and calcFunc({ }, true) or calcBase
 	local weaponSet = build.calcsTab.mainEnv and build.calcsTab.mainEnv.weaponSet or itemsTab.activeItemSet.weaponSet
+		or (itemsTab.activeItemSet.useSecondWeaponSet and 2 or 1)
 
 	local slots = { }
 	for slotName, slot in pairs(itemsTab.slots) do
 		if itemsTab:IsItemValidForSlot(item, slotName) and not slot.inactive
 			and (not slot.weaponSet or slot.weaponSet == weaponSet)
-			and (slot.weaponSet or slot.shown()) then
+			and (slot.weaponSet or slot:IsShown()) then
 			local selItem = itemsTab.items[slot.selItemId]
 			local output = calcFunc({ repSlotName = slotName, repItem = item }, useFullDPS)
 			slots[#slots + 1] = {

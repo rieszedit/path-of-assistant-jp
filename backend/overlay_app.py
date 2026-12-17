@@ -780,14 +780,14 @@ class OverlayController:
     def compare_clipboard_now(self, source: str = "hotkey") -> dict[str, Any]:
         text = _read_clipboard_text().strip()
         if not text or not is_poe_item_text(text):
-            return {"ok": False, "reason": "Clipboard does not contain a PoE 2 Ctrl+C item."}
+            return {"ok": False, "reason": "ゲーム内で装備にカーソルを合わせてCtrl+Cでコピーしてください。"}
         resp = _http_post_json(
             f"{self.base_url}/api/overlay/compare-item",
             {"raw_text": text, "source": source},
             timeout=5.0,
         )
         if not resp:
-            return {"ok": False, "reason": "Backend comparison request failed."}
+            return {"ok": False, "reason": "装備を比較できませんでした。ローカルサーバーの状態を確認してください。"}
         if self._mode == "mini":
             self.set_mode("compare", activate=False)
         return {"ok": True, "result": resp}

@@ -22,9 +22,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "PoE 2 Assistant — Build & Mechanics Workspace",
+  title: "Path of Assistant JP | PoE 2 ビルドアシスタント",
   description:
-    "Local-first Path of Exile 2 build workspace with PoB2 & Mobalytics import, interactive passive tree, deterministic item DPS parser, and live wiki grounding.",
+    "日本語版のPath of Exile 2に対応したビルドアシスタント。ゲーム内のアイテムをコピーして性能を確認したり、PoB2やMobalyticsのビルドを読み込んで装備やスキルを比較できます。",
 };
 
 export default function RootLayout({
@@ -34,7 +34,7 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="en"
+      lang="ja"
       className={`dark ${cinzel.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
       <body className="bg-[#060506] font-sans text-[#e6dfd7] antialiased selection:bg-[#9a2c2c]/40 selection:text-[#f7ead9]">

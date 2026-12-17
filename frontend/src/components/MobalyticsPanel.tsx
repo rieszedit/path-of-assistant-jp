@@ -1,5 +1,7 @@
 "use client";
 
+import { slotLabel } from "@/lib/itemLabels";
+
 import { useState } from "react";
 import {
   ExternalLink,
@@ -60,7 +62,7 @@ export default function MobalyticsPanel({
       onBuildLoaded(parsed);
       onVariantChange(0);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load build.");
+      setError(err instanceof Error ? err.message : "ビルドを読み込めませんでした。");
     } finally {
       setLoading(false);
     }
@@ -69,7 +71,7 @@ export default function MobalyticsPanel({
   const makeItemElement = (item: MobalyticsItem): AttachedBuildElement => ({
     kind: "item",
     name: item.name,
-    subtitle: `${item.slot_label}${item.is_unique ? " • Unique" : ""}`,
+    subtitle: `${slotLabel(item.slot, item.slot_label)}${item.is_unique ? " • ユニーク" : ""}`,
     icon_url: item.icon_url,
     data: item as unknown as Record<string, unknown>,
   });
@@ -77,7 +79,7 @@ export default function MobalyticsPanel({
   const makeSkillElement = (skill: MobalyticsSkill): AttachedBuildElement => ({
     kind: "skill",
     name: skill.name,
-    subtitle: `${skill.supports.length} Support Gem`,
+    subtitle: `サポートジェム ${skill.supports.length}個`,
     icon_url: skill.icon_url,
     data: skill as unknown as Record<string, unknown>,
   });
@@ -94,13 +96,13 @@ export default function MobalyticsPanel({
         <div className="flex items-center gap-2">
           <Swords className="h-4 w-4 text-[#e2b66d]" />
           <span className="font-display text-xs font-semibold text-[#dfba78]">
-            Build Inspector
+            ビルド詳細
           </span>
         </div>
         <button
           onClick={onClose}
           className="rounded p-1 text-[#9c8985] transition hover:bg-[#1e0e10] hover:text-[#f3e9dc]"
-          title="Close panel"
+          title="パネルを閉じる"
         >
           <X className="h-4 w-4" />
         </button>
@@ -123,7 +125,7 @@ export default function MobalyticsPanel({
             disabled={loading || !urlInput.trim()}
             className="inline-flex shrink-0 items-center gap-1.5 rounded bg-gradient-to-r from-[#8f2424] to-[#b53333] px-3 py-2 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-40"
           >
-            {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Import"}
+            {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "読込"}
           </button>
         </div>
         {error && (
@@ -140,12 +142,10 @@ export default function MobalyticsPanel({
             <Sparkles className="h-5 w-5" />
           </div>
           <div className="font-display text-sm font-semibold text-[#f3e9dc]">
-            Paste a Mobalytics Build Link
+            MobalyticsのビルドURLを貼り付ける
           </div>
           <p className="mt-1.5 text-xs leading-relaxed text-[#9c8985]">
-            Inspect all gear with artwork, linked support gems, and passive nodes here.{" "}
-            <strong className="text-[#dfba78]">Drag or click</strong> any card into chat to ask
-            Assistant about its role and upgrades.
+            装備・サポートジェム・パッシブの構成を確認できます。カードを<strong className="text-[#dfba78]">クリック</strong>するかチャットへドラッグして使い方や更新候補を相談できます。
           </p>
         </div>
       ) : (
@@ -173,7 +173,7 @@ export default function MobalyticsPanel({
                 target="_blank"
                 rel="noopener noreferrer"
                 className="shrink-0 rounded p-1 text-[#c89b54] hover:bg-[#1e0e10]"
-                title="Open on Mobalytics"
+                title="Mobalyticsで開く"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
@@ -209,7 +209,7 @@ export default function MobalyticsPanel({
                   : "text-[#8c6e70] hover:text-[#dfd8cf]"
               }`}
             >
-              Items ({variant.items.length})
+              装備（{variant.items.length}）
             </button>
             <button
               onClick={() => setTab("skills")}
@@ -219,7 +219,7 @@ export default function MobalyticsPanel({
                   : "text-[#8c7470] hover:text-[#e6dfd7]"
               }`}
             >
-              Skills ({variant.skills.length})
+              スキル（{variant.skills.length}）
             </button>
             <button
               onClick={() => setTab("passives")}
@@ -229,13 +229,13 @@ export default function MobalyticsPanel({
                   : "text-[#8c7470] hover:text-[#e6dfd7]"
               }`}
             >
-              Passives ({variant.passives.keystones.length + variant.passives.notables.length})
+              パッシブ（{variant.passives.keystones.length + variant.passives.notables.length}）
             </button>
           </div>
 
           {/* Drag Hint */}
           <div className="border-b border-[#221113] bg-[#100809] px-3 py-1.5 text-center text-[10px] text-[#9c8985]">
-            <span className="text-[#dfba78]">Drag</span> or <span className="text-[#dfba78]">click</span> any card to ask about it
+            カードを<span className="text-[#dfba78]">クリック</span>またはチャットにドラッグして質問
           </div>
 
           {/* Scrollable Visual Grid */}
@@ -255,11 +255,11 @@ export default function MobalyticsPanel({
                           ? "border-[#9c5a24]/70 bg-gradient-to-b from-[#1e1209] to-[#100906] hover:border-[#d9843b]"
                           : "border-[#3a1c1e] bg-gradient-to-b from-[#150c0d] to-[#0c0708] hover:border-[#8f2929]"
                       }`}
-                      title="Drag or click to attach to chat"
+                      title="クリックまたはドラッグでチャットに添付"
                     >
                       <GripVertical className="absolute right-1.5 top-1.5 h-3.5 w-3.5 text-[#6e5557] opacity-50 group-hover:opacity-100" />
                       <span className="mb-1.5 rounded bg-[#090607]/80 px-1.5 py-0.5 text-[9px] uppercase tracking-wider text-[#9c8284]">
-                        {item.slot_label}
+                        {slotLabel(item.slot, item.slot_label)}
                       </span>
 
                       <div className="flex h-16 w-16 items-center justify-center rounded border border-[#2c1517] bg-[#080506] p-1">
@@ -319,7 +319,7 @@ export default function MobalyticsPanel({
                             {skill.name}
                           </div>
                           <div className="text-[10px] text-[#9c8985]">
-                            {skill.supports.length} {skill.supports.length === 1 ? "support gem" : "support gems"}
+                            サポートジェム {skill.supports.length}個
                           </div>
                         </div>
                         <GripVertical className="h-3.5 w-3.5 text-[#6e5557] opacity-60 group-hover:opacity-100" />
@@ -354,14 +354,14 @@ export default function MobalyticsPanel({
                 {variant.passives.keystones.length > 0 && (
                   <div>
                     <div className="mb-1.5 text-[11px] font-semibold text-[#dfba78]">
-                      Keystones
+                      キーストーン
                     </div>
                     <div className="space-y-1.5">
                       {variant.passives.keystones.map((k) => {
                         const el: AttachedBuildElement = {
                           kind: "passive",
                           name: k.name,
-                          subtitle: "Keystone",
+                          subtitle: "キーストーン",
                           data: k as unknown as Record<string, unknown>,
                         };
                         return (
@@ -385,14 +385,14 @@ export default function MobalyticsPanel({
 
                 <div>
                   <div className="mb-1.5 text-[11px] font-semibold text-[#9c8985]">
-                    Notables ({variant.passives.notables.length})
+                    ノータブル（{variant.passives.notables.length}）
                   </div>
                   <div className="space-y-1.5">
                     {variant.passives.notables.map((n) => {
                       const el: AttachedBuildElement = {
                         kind: "passive",
                         name: n.name,
-                        subtitle: "Notable",
+                        subtitle: "ノータブル",
                         data: n as unknown as Record<string, unknown>,
                       };
                       return (

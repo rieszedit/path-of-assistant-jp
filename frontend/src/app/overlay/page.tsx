@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import OverlayHUD from "@/components/OverlayHUD";
 
 export const metadata: Metadata = {
-  title: "Path of Assistant — In-Game Overlay",
+  title: "Path of Assistant JP — ゲーム内オーバーレイ",
   description:
-    "100% ToS-safe Path of Exile 2 Borderless-Windowed Overlay HUD with instant Ctrl+C item comparison, live Client.txt zone/level tracking, and hotkey AI chat.",
+    "Path of Exile 2でコピーした装備を比較できます。エリアやレベルの表示とAIへの相談にも対応しています。",
 };
 
 export default function OverlayPage() {

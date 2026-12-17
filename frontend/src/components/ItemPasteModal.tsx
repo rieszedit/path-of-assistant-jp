@@ -1,5 +1,7 @@
 "use client";
 
+import { rarityLabel } from "@/lib/itemLabels";
+
 import { useState } from "react";
 import { Calculator, Check, ClipboardPaste, X } from "lucide-react";
 import { ParsedPoEItem, parsePoE2Items } from "@/lib/api";
@@ -30,12 +32,12 @@ export default function ItemPasteModal({
       const items = await parsePoE2Items(rawText);
       if (items.length === 0) {
         setError(
-          "No valid PoE 2 Ctrl+C item text detected. Hover an item in-game, press Ctrl+C, and paste it below."
+          "アイテムを認識できませんでした。ゲーム内で装備にカーソルを合わせてCtrl+Cでコピーし、もう一度貼り付けてください。"
         );
       }
       setParsed(items);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not parse item text.");
+      setError(err instanceof Error ? err.message : "アイテムを解析できませんでした。");
     } finally {
       setLoading(false);
     }
@@ -52,23 +54,23 @@ export default function ItemPasteModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-2xl rounded-lg border border-[#4f2428] bg-[#0d0809] shadow-[0_24px_64px_rgba(0,0,0,0.88)]">
+      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-lg border border-[#4f2428] bg-[#0d0809] shadow-[0_24px_64px_rgba(0,0,0,0.88)]">
         <div className="flex items-center justify-between border-b border-[#2a1618] px-5 py-4">
           <div className="flex items-center gap-2.5">
             <ClipboardPaste className="h-5 w-5 text-[#dfba78]" />
             <div>
               <h2 className="font-display text-base font-semibold text-[#f3e9dc]">
-                Paste PoE 2 Item (Ctrl+C)
+                アイテムを貼り付ける
               </h2>
               <p className="text-xs text-[#9c8985]">
-                Hover an item in Path of Exile 2, press Ctrl+C, and paste one or more items below.
+                ゲーム内で装備にカーソルを合わせてCtrl+Cでコピーし、下の欄に貼り付けてください。日本語・英語のどちらも複数まとめて解析できます。
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
             className="rounded p-1.5 text-[#9c8985] transition hover:bg-[#1d1012] hover:text-[#f3e9dc]"
-            aria-label="Close"
+            aria-label="閉じる"
           >
             <X className="h-5 w-5" />
           </button>
@@ -77,9 +79,14 @@ export default function ItemPasteModal({
         <div className="space-y-4 p-5">
           <textarea
             value={rawText}
-            onChange={(e) => setRawText(e.target.value)}
+            aria-label="コピーしたアイテムのテキスト"
+            onChange={(e) => {
+              setRawText(e.target.value);
+              setParsed(null);
+              setError(null);
+            }}
             rows={8}
-            placeholder={`Item Class: Bows\nRarity: Rare\nStorm Song\nDualstring Bow\n--------\nPhysical Damage: 80-160 (augmented)\nAttacks per Second: 1.50\n...`}
+            placeholder={`アイテムクラス: 弓\nレアリティ: レア\nテストの弓\n粗雑な弓\n--------\n物理ダメージ: 80-160\n秒間アタック回数: 1.50\n…`}
             className="w-full rounded border border-[#3a1e20] bg-[#070506] p-3 font-mono text-xs text-[#e6ddd4] placeholder:text-[#695552] focus:border-[#9a2c2c] focus:outline-none"
           />
 
@@ -93,7 +100,7 @@ export default function ItemPasteModal({
             <div className="space-y-2.5 rounded border border-[#4a2225] bg-[#090607] p-3.5">
               <div className="flex items-center gap-1.5 text-xs font-medium text-[#dfba78]">
                 <Check className="h-4 w-4" />
-                Exact stats computed ({parsed.length} {parsed.length === 1 ? "item" : "items"})
+                解析結果（{parsed.length}件）
               </div>
               <div className="grid gap-2.5 sm:grid-cols-2">
                 {parsed.map((item, idx) => (
@@ -105,20 +112,28 @@ export default function ItemPasteModal({
                       {item.name || item.base_type}
                     </div>
                     <div className="text-[#9e8c88]">
-                      {item.rarity} {item.base_type}{" "}
-                      {item.item_level ? `• iLvl ${item.item_level}` : ""}
+                      {rarityLabel(item.rarity)} {item.base_type}{" "}
+                      {item.item_level ? `・ アイテムレベル ${item.item_level}` : ""}
                     </div>
+                    {item.english_base && item.english_base !== item.base_type && (
+                      <div className="text-[#bfaca4]">{item.english_base}</div>
+                    )}
+                    {item.untranslated?.length ? (
+                      <div className="mt-2 text-amber-300">
+                        未対応の項目があります。{item.untranslated.slice(0, 3).join(" / ")}
+                      </div>
+                    ) : null}
                     {item.dps && (
-                      <div className="mt-2 grid grid-cols-2 gap-1 font-mono text-[11px] text-[#e6ddd4]">
-                        <div>Total DPS: {item.dps.total_dps}</div>
-                        <div>pDPS: {item.dps.physical_dps}</div>
-                        <div>eDPS: {item.dps.elemental_dps}</div>
-                        <div>APS: {item.dps.attacks_per_second}</div>
+                      <div className="mt-2 grid grid-cols-1 gap-1 font-mono sm:grid-cols-2 text-[11px] text-[#e6ddd4]">
+                        <div>武器DPS {item.dps.total_dps}</div>
+                        <div>物理DPS {item.dps.physical_dps}</div>
+                        <div>元素DPS {item.dps.elemental_dps}</div>
+                        <div>秒間攻撃回数 {item.dps.attacks_per_second}</div>
                       </div>
                     )}
                     {item.resistances && (
                       <div className="mt-1.5 font-mono text-[11px] text-[#dfba78]">
-                        Total Ele Res: {item.resistances.total_elemental_res ?? 0}%
+                        元素耐性合計 {item.resistances.total_elemental_res ?? 0}%
                       </div>
                     )}
                   </div>
@@ -135,7 +150,7 @@ export default function ItemPasteModal({
               className="inline-flex items-center gap-1.5 rounded border border-[#4a2225] bg-[#190e10] px-3.5 py-2 text-xs font-medium text-[#dfba78] transition hover:border-[#9a2c2c] disabled:opacity-50"
             >
               <Calculator className="h-3.5 w-3.5" />
-              {loading ? "Calculating..." : "Preview stats"}
+              {loading ? "計算中…" : "性能を確認"}
             </button>
             <button
               type="button"
@@ -143,7 +158,7 @@ export default function ItemPasteModal({
               disabled={!rawText.trim()}
               className="inline-flex items-center gap-1.5 rounded bg-gradient-to-r from-[#8f2626] to-[#b53535] px-4 py-2 text-xs font-semibold text-white shadow-[0_0_14px_rgba(181,53,53,0.3)] transition hover:brightness-110 disabled:opacity-50"
             >
-              Add to chat
+              チャットに追加
             </button>
           </div>
         </div>

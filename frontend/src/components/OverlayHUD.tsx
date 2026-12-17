@@ -39,6 +39,7 @@ import {
   syncLocalPoB2Build,
   updateOverlayConfig,
 } from "@/lib/api";
+import { slotLabel } from "@/lib/itemLabels";
 import MarkdownRenderer from "./MarkdownRenderer";
 
 type OverlayMode = "mini" | "compare" | "drawer";
@@ -132,6 +133,36 @@ function rarityTextClass(rarity?: string | null): string {
   }
 }
 
+const RESISTANCE_NAMES = {
+  fire: "火",
+  cold: "冷気",
+  lightning: "雷",
+  chaos: "混沌",
+};
+
+const STAT_NAMES: Record<string, string> = {
+  max_life: "最大ライフ",
+  max_mana: "最大マナ",
+  max_es: "最大ES",
+  spirit: "スピリット",
+  movement_speed: "移動速度",
+  armour: "アーマー",
+  evasion_rating: "回避力",
+  energy_shield: "ES",
+  block_chance: "ブロック率",
+};
+
+function statDelta(key: string, delta: number): string {
+  const unit = key === "movement_speed" || key === "block_chance" ? "%" : "";
+  return `${STAT_NAMES[key] || key} ${delta > 0 ? "+" : ""}${delta}${unit}`;
+}
+
+function comparisonSlot(comparison: OverlayComparisonResult): string {
+  return comparison.matched_slot
+    ? slotLabel(comparison.matched_slot, comparison.matched_slot_label)
+    : "部位不明";
+}
+
 function verdictStyle(verdict: OverlayComparisonResult["verdict"]): {
   label: string;
   cls: string;
@@ -139,22 +170,22 @@ function verdictStyle(verdict: OverlayComparisonResult["verdict"]): {
   switch (verdict) {
     case "upgrade":
       return {
-        label: "UPGRADE",
+        label: "強化",
         cls: "border-emerald-500/45 bg-emerald-500/15 text-emerald-300",
       };
     case "downgrade":
       return {
-        label: "DOWNGRADE",
+        label: "弱体化",
         cls: "border-rose-500/45 bg-rose-500/15 text-rose-300",
       };
     case "sidegrade":
       return {
-        label: "SIDEGRADE",
+        label: "同程度",
         cls: "border-[#dfba78]/45 bg-[#dfba78]/15 text-[#f2d291]",
       };
     default:
       return {
-        label: "INSPECT",
+        label: "性能確認",
         cls: "border-zinc-500/40 bg-zinc-500/15 text-zinc-200",
       };
   }
@@ -162,7 +193,7 @@ function verdictStyle(verdict: OverlayComparisonResult["verdict"]): {
 
 export default function OverlayHUD() {
   const [isNative, setIsNative] = useState(false);
-  const [drawerKey, setDrawerKey] = useState<string>('"');
+  const [drawerKey, setDrawerKey] = useState<string>("…");
   const [isCapturingKey, setIsCapturingKey] = useState(false);
   const [mode, setModeState] = useState<OverlayMode>("mini");
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("compare");
@@ -273,7 +304,11 @@ export default function OverlayHUD() {
     (res: HotkeyResult | undefined) => {
       if (!res) return;
       if (res.hotkey?.label) setDrawerKey(res.hotkey.label);
-      flashNotice(res.ok ? `Drawer key set to ${res.hotkey.label}` : res.reason || "Could not set that key.");
+      flashNotice(
+        res.ok
+          ? `パネルの開閉キーを ${res.hotkey.label} に変更しました`
+          : res.reason || "このキーは設定できません。"
+      );
     },
     [flashNotice]
   );
@@ -397,6 +432,8 @@ export default function OverlayHUD() {
   // ESC collapses popup/drawer back to Mini HUD when running inside native WebView2
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Escape cancels the current IME conversion before it closes the panel.
+      if (e.isComposing || e.keyCode === 229) return;
       if (e.key === "Escape" && isNative && mode !== "mini" && !isCapturingKey) {
         setMode("mini");
       }
@@ -410,14 +447,14 @@ export default function OverlayHUD() {
   }, [messages]);
 
   const handleManualCompare = useCallback(
-    async (raw: string, slotOverride?: string | null) => {
+    async (raw: string, slotOverride?: string | null, sessionId = selectedSessionId) => {
       const cleaned = raw.trim();
       if (!cleaned) return;
       setIsComparing(true);
       setCompareError("");
       try {
         const res = await compareOverlayItem(cleaned, {
-          sessionId: selectedSessionId || null,
+          sessionId: sessionId || null,
           slotOverride: slotOverride || null,
           source: "manual",
         });
@@ -426,7 +463,7 @@ export default function OverlayHUD() {
         setManualPaste("");
         setAttachCompared(true);
       } catch (err) {
-        setCompareError(err instanceof Error ? err.message : "Could not parse item.");
+        setCompareError(err instanceof Error ? err.message : "アイテム情報を読み取れませんでした。");
       } finally {
         setIsComparing(false);
       }
@@ -451,19 +488,21 @@ export default function OverlayHUD() {
     if (bridge?.compare_clipboard_now) {
       const res = await bridge.compare_clipboard_now();
       if (!res?.ok) {
-        setCompareError(res?.reason || "No PoE 2 Ctrl+C item found in clipboard.");
+        setCompareError(res?.reason || "PoE 2で装備にカーソルを合わせて Ctrl+C でコピーしてください。");
         setDrawerTab("compare");
         setMode("drawer");
       }
       return;
     }
-    if (navigator.clipboard?.readText) {
-      try {
-        const text = await navigator.clipboard.readText();
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text.trim()) {
         await handleManualCompare(text);
-      } catch {
-        setCompareError("Clipboard read blocked by browser — paste item text below.");
+      } else {
+        setCompareError("PoE 2で装備をコピーしてください。");
       }
+    } catch {
+      setCompareError("クリップボードを読み取れません。下の欄にアイテム情報を貼り付けてください。");
     }
   }, [handleManualCompare, setMode]);
 
@@ -472,9 +511,9 @@ export default function OverlayHUD() {
     try {
       const res = await syncLocalPoB2Build(selectedSessionId || undefined);
       await loadState(res.session?.id || selectedSessionId);
-      flashNotice("PoB2 build synced!");
+      flashNotice("PoB2のビルドを更新しました。");
     } catch (err) {
-      flashNotice(err instanceof Error ? err.message : "PoB2 sync failed.");
+      flashNotice(err instanceof Error ? err.message : "PoB2のビルドを更新できませんでした。");
     } finally {
       setIsRefreshingPoB(false);
     }
@@ -485,7 +524,7 @@ export default function OverlayHUD() {
       setSelectedSessionId(newId);
       await loadState(newId);
       if (comparisonRaw) {
-        handleManualCompare(comparisonRaw);
+        await handleManualCompare(comparisonRaw, null, newId);
       }
     },
     [comparisonRaw, handleManualCompare, loadState]
@@ -544,11 +583,11 @@ export default function OverlayHUD() {
         setClientLog(res.client_log);
         if (patch.client_txt_path !== undefined) {
           flashNotice(
-            res.client_log.found ? "Client.txt connected!" : "Client.txt not found at that path."
+            res.client_log.found ? "Client.txt の読み取りを開始しました。" : "指定した場所に Client.txt が見つかりません。"
           );
         }
       } catch {
-        flashNotice("Could not save overlay preference.");
+        flashNotice("オーバーレイの設定を保存できませんでした。");
       }
     },
     [flashNotice]
@@ -601,8 +640,8 @@ export default function OverlayHUD() {
           name:
             comparison.candidate.name ||
             comparison.candidate.base_type ||
-            "Candidate Item",
-          subtitle: `${comparison.matched_slot_label} (${comparison.verdict.toUpperCase()})`,
+            "比較する装備",
+          subtitle: `${comparisonSlot(comparison)}（${verdictStyle(comparison.verdict).label}）`,
           data: {
             source: "overlay_compare",
             verdict: comparison.verdict,
@@ -667,7 +706,7 @@ export default function OverlayHUD() {
               m.id === assistantId
                 ? {
                     ...m,
-                    error: err instanceof Error ? err.message : "Chat failed.",
+                    error: err instanceof Error ? err.message : "AIに接続できませんでした。",
                     isStreaming: false,
                   }
                 : m
@@ -693,9 +732,8 @@ export default function OverlayHUD() {
     if (!comparison) return;
     setDrawerTab("chat");
     setMode("drawer");
-    const name =
-      comparison.candidate.name || comparison.candidate.base_type || "this item";
-    const q = `Should I swap in "${name}" for my ${comparison.matched_slot_label}? Summary: ${comparison.summary}. Give a concise 3-bullet verdict considering my PoB2 build and resistance caps.`;
+    const name = comparison.candidate.name || comparison.candidate.base_type || "この装備";
+    const q = `「${name}」に交換した方がいい？ PoB2のビルドと耐性上限を考慮して日本語で3点にまとめて。武器単体のDPSとキャラのDPSを区別して、不明な点も教えて。`;
     sendOverlayPrompt(q, true);
   }, [comparison, sendOverlayPrompt, setMode]);
 
@@ -703,9 +741,14 @@ export default function OverlayHUD() {
   const pobDef = state?.build?.pob_stats?.defence;
   const pobRes = state?.build?.pob_stats?.resistances;
 
-  const renderResBadge = (label: string, val: number | null | undefined, color: string) => {
+  const renderResBadge = (
+    element: keyof typeof RESISTANCE_NAMES,
+    val: number | null | undefined,
+    color: string
+  ) => {
     if (val === null || val === undefined) return null;
-    const low = label !== "Ch" && val < 75;
+    const label = RESISTANCE_NAMES[element];
+    const low = element !== "chaos" && val < 75;
     return (
       <span
         className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
@@ -713,7 +756,7 @@ export default function OverlayHUD() {
             ? "border border-rose-500/50 bg-rose-500/20 text-rose-200"
             : "border border-[#2e1b1d] bg-[#140b0c] " + color
         }`}
-        title={`${label} Resistance: ${val}%`}
+        title={`${label}耐性 ${val}%`}
       >
         <span className="opacity-70">{label}</span>
         <span>{val}%</span>
@@ -763,7 +806,7 @@ export default function OverlayHUD() {
           {prefs.click_through ? (
             <span
               className="flex items-center gap-1 rounded border border-[#dfba78]/35 bg-[#1b110d] px-1.5 py-0.5 font-mono text-[10px] text-[#dfba78]"
-              title={`Click-through locked (press ${drawerKey} to open drawer & unlock)`}
+              title={`クリック透過中（${drawerKey} でパネルを開いて解除）`}
             >
               <Lock className="h-2.5 w-2.5" />
               {drawerKey}
@@ -773,7 +816,7 @@ export default function OverlayHUD() {
               <button
                 type="button"
                 onClick={handleClipboardButton}
-                title="Compare clipboard item"
+                title="コピーした装備を比較"
                 className="flex items-center gap-1 rounded border border-[#3a2224] bg-[#160c0d] px-1.5 py-0.5 text-[10.5px] font-medium text-[#dfba78] transition hover:border-[#dfba78]/70 hover:bg-[#221214]"
               >
                 <Swords className="h-2.5 w-2.5" />
@@ -781,16 +824,16 @@ export default function OverlayHUD() {
               <button
                 type="button"
                 onClick={() => setMode("drawer")}
-                title={`Open Overlay Drawer (${drawerKey})`}
+                title={isNative ? `パネルを開く（${drawerKey}）` : "パネルを開く"}
                 className="flex items-center gap-1 rounded border border-[#a83234] bg-[#8e2527] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#fff7ef] transition hover:bg-[#a92e30]"
               >
                 <PanelRightOpen className="h-2.5 w-2.5" />
-                <span className="font-mono text-[10px]">{drawerKey}</span>
+                {isNative && <span className="font-mono text-[10px]">{drawerKey}</span>}
               </button>
               <button
                 type="button"
                 onClick={() => updatePref({ click_through: true })}
-                title={`Lock Click-Through (press ${drawerKey} to unlock)`}
+                title={`クリックをゲームに通す（${drawerKey} で解除）`}
                 className="rounded p-0.5 text-[#998680] hover:text-[#dfba78]"
               >
                 <Unlock className="h-3 w-3" />
@@ -799,7 +842,7 @@ export default function OverlayHUD() {
                 <button
                   type="button"
                   onClick={() => getBridge()?.close_overlay?.()}
-                  title="Close Overlay completely"
+                  title="オーバーレイを終了"
                   className="rounded p-0.5 text-[#998680] hover:text-rose-300"
                 >
                   <X className="h-3 w-3" />
@@ -821,10 +864,12 @@ export default function OverlayHUD() {
         <div className="rounded-lg border border-dashed border-[#3b2224] bg-[#100809]/80 p-4 text-center">
           <Swords className="mx-auto mb-2 h-6 w-6 text-[#dfba78]/70" />
           <p className="text-xs font-semibold text-[#efe6da]">
-            Hover any item in PoE 2 and press <kbd className="rounded border border-[#4c2d23] bg-[#1a0f10] px-1.5 py-0.5 font-mono text-[11px] text-[#dfba78]">Ctrl+C</kbd>
+            PoE 2で装備にカーソルを合わせて <kbd className="rounded border border-[#4c2d23] bg-[#1a0f10] px-1.5 py-0.5 font-mono text-[11px] text-[#dfba78]">Ctrl+C</kbd>
           </p>
           <p className="mt-1 text-[11px] text-[#a69590]">
-            Instant weapon DPS, defences, and live PoB2 resistance cap delta against your equipped gear.
+            {isNative && prefs.auto_compare_clipboard
+              ? "コピーすると現在の装備と自動で比較します。"
+              : "コピーした装備の情報を下の欄に貼り付けてください。"}
           </p>
           <button
             type="button"
@@ -832,34 +877,35 @@ export default function OverlayHUD() {
             className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-[#5c392a] bg-[#1b0f11] px-3 py-1.5 text-xs font-medium text-[#dfba78] hover:border-[#dfba78]"
           >
             <Clipboard className="h-3.5 w-3.5" />
-            Read Clipboard Now
+            クリップボードから読み込む
           </button>
         </div>
       );
     }
 
-    const vStyle = verdictStyle(comparison.verdict);
+    const vStyle = verdictStyle(comparison.character_pending ? "inspect" : comparison.verdict);
     const dpsDelta = comparison.deltas.dps;
     const character = comparison.deltas.character;
     const defDeltas = comparison.deltas.defences || {};
     const hiDeltas = comparison.deltas.highlights || {};
 
     return (
-      <div className="space-y-2.5">
+      <div className="space-y-2.5 [overflow-wrap:anywhere]">
         {/* Verdict + Slot Selector */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span
               className={`rounded border px-2 py-0.5 font-mono text-[11px] font-bold tracking-wider ${vStyle.cls}`}
             >
-              {vStyle.label}
+              {comparison.character_pending ? "計算中" : vStyle.label}
             </span>
             <span className="text-[11px] text-[#a69590]">
-              vs. <strong className="text-[#efe6da]">{comparison.matched_slot_label}</strong>
+              <strong className="text-[#efe6da]">{comparisonSlot(comparison)}</strong>
+              {comparison.equipped && !comparison.character_pending && !character && "・簡易判定"}
             </span>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             {comparison.available_slots.length > 1 &&
               comparison.available_slots.map((s) => (
                 <button
@@ -872,17 +918,17 @@ export default function OverlayHUD() {
                       : "border border-[#2f1c1e] bg-[#120a0b] text-[#9b8984] hover:text-[#efe6da]"
                   }`}
                 >
-                  {s.label}
+                  {slotLabel(s.slot, s.label)}
                 </button>
               ))}
             <button
               type="button"
               onClick={handleClearComparison}
-              title="Clear compared item"
+              title="比較をクリア"
               className="inline-flex items-center gap-1 rounded border border-[#3a2224] bg-[#140a0b] px-1.5 py-0.5 text-[10.5px] text-[#b49f99] transition hover:border-rose-500/50 hover:text-rose-200"
             >
               <Trash2 className="h-3 w-3" />
-              Clear
+              クリア
             </button>
           </div>
         </div>
@@ -896,25 +942,35 @@ export default function OverlayHUD() {
                   comparison.candidate.rarity
                 )}`}
               >
-                {comparison.candidate.name || comparison.candidate.base_type || "Item"}
+                {comparison.candidate.name || comparison.candidate.base_type || "アイテム"}
               </div>
               {comparison.candidate.base_type &&
                 comparison.candidate.base_type !== comparison.candidate.name && (
                   <div className="truncate text-[11px] text-[#a69590]">
                     {comparison.candidate.base_type}
+                    {comparison.candidate.english_base && comparison.candidate.english_base !== comparison.candidate.base_type
+                      ? " / " + comparison.candidate.english_base : ""}
                   </div>
                 )}
             </div>
-            <div className="shrink-0 text-right font-mono text-[10.5px] text-[#8a7671]">
-              {comparison.candidate.item_class || ""}
+            <div className="max-w-[42%] shrink-0 text-right font-mono text-[10.5px] text-[#8a7671] [overflow-wrap:anywhere]">
+              {comparison.candidate.local_class || comparison.candidate.item_class || ""}
               {comparison.candidate.item_level ? ` · iLvl ${comparison.candidate.item_level}` : ""}
             </div>
           </div>
 
+          {!comparison.equipped && (
+            <p className="mt-2 text-[11px] leading-relaxed text-[#b49f99]">
+              {state?.build
+                ? "この部位に比較できる装備がありません。"
+                : "ビルドを読み込むと現在の装備と比較できます。"}
+            </p>
+          )}
+
           {comparison.equipped && (
             <div className="mt-2 flex items-center justify-between border-t border-[#261416] pt-1.5 text-[11px] text-[#8f7c77]">
               <span className="truncate">
-                Equipped: <span className="text-[#d6c9bf]">{comparison.equipped.name}</span>
+                現在の装備　<span className="text-[#d6c9bf]">{comparison.equipped.name}</span>
               </span>
             </div>
           )}
@@ -926,12 +982,12 @@ export default function OverlayHUD() {
             <div className="flex items-baseline justify-between gap-2">
               <div>
                 <div className="text-[10px] uppercase tracking-wider text-[#c9a86a]">
-                  Character {character.dps_label} · PoB2
+                  キャラの{character.dps_label} · PoB2
                 </div>
                 <div className="font-mono text-xl font-bold text-[#f3cf88]">
                   {Math.round(character.dps_after).toLocaleString()}
                   <span className="ml-1.5 text-xs font-normal text-[#8e7a74]">
-                    (was {Math.round(character.dps_before).toLocaleString()})
+                    （現在 {Math.round(character.dps_before).toLocaleString()}）
                   </span>
                 </div>
               </div>
@@ -953,7 +1009,7 @@ export default function OverlayHUD() {
             <div className="mt-2 flex flex-wrap gap-1.5 font-mono text-[11px]">
               {(
                 [
-                  ["Life", character.life_before, character.life_after],
+                  ["ライフ", character.life_before, character.life_after],
                   ["ES", character.energy_shield_before, character.energy_shield_after],
                   ["EHP", character.ehp_before, character.ehp_after],
                 ] as [string, number | undefined, number | undefined][]
@@ -975,14 +1031,13 @@ export default function OverlayHUD() {
                   </span>
                 ))}
               <span className="rounded border border-[#2d1a1c] bg-[#0c0607] px-1.5 py-0.5 text-[#8f7c77]">
-                as {character.pob_slot}, calculated by your PoB2
-                {character.translated ? " (item translated to English)" : ""}
+                {slotLabel(character.slot, character.pob_slot)}に装備してPoB2で計算
+                {character.translated ? "（英語に変換済み）" : ""}
               </span>
             </div>
             {character.unsupported && character.unsupported.length > 0 && (
               <div className="mt-1.5 text-[10px] text-[#a08a7f]">
-                PoB2 could not read {character.unsupported.length} line
-                {character.unsupported.length > 1 ? "s" : ""}, left out of these numbers:{" "}
+                PoB2で読み取れなかった次の{character.unsupported.length}行は計算に含まれていません。<br />
                 {character.unsupported.join(" · ")}
               </div>
             )}
@@ -990,8 +1045,7 @@ export default function OverlayHUD() {
         )}
         {!character && comparison.character_pending && (
           <div className="rounded-lg border border-[#dfba78]/25 bg-[#120a0b] p-2.5 text-[11px] text-[#c9a86a]">
-            <span className="animate-pulse">Translating the item for PoB2…</span> character DPS will
-            appear here in a few seconds.
+            <span className="animate-pulse">PoB2でキャラのDPSを計算するために装備を変換中…</span>
           </div>
         )}
 
@@ -1001,12 +1055,12 @@ export default function OverlayHUD() {
             <div className="flex items-baseline justify-between gap-2">
               <div>
                 <div className="text-[10px] uppercase tracking-wider text-[#9c8983]">
-                  Weapon Total DPS
+                  武器の合計DPS
                 </div>
                 <div className="font-mono text-xl font-bold text-[#f3cf88]">
                   {dpsDelta.candidate_total.toLocaleString()}
                   <span className="ml-1.5 text-xs font-normal text-[#8e7a74]">
-                    (was {dpsDelta.equipped_total.toLocaleString()})
+                    （現在 {dpsDelta.equipped_total.toLocaleString()}）
                   </span>
                 </div>
               </div>
@@ -1048,7 +1102,7 @@ export default function OverlayHUD() {
           <div className="rounded-lg border border-[#4c2d23] bg-[#140a0b] p-3">
             <div className="flex items-baseline justify-between">
               <span className="text-[10px] uppercase tracking-wider text-[#9c8983]">
-                Parsed Total DPS
+                武器の合計DPS
               </span>
               <span className="font-mono text-lg font-bold text-[#f3cf88]">
                 {comparison.candidate.dps.total_dps.toLocaleString()}
@@ -1062,6 +1116,16 @@ export default function OverlayHUD() {
           </div>
         ) : null}
 
+        {!comparison.equipped && comparison.candidate.defences && (
+          <div className="flex flex-wrap gap-1.5 text-[11px] text-[#d6c9bf]">
+            {Object.entries(comparison.candidate.defences).map(([key, value]) => (
+              <span key={key} className="rounded border border-[#352022] px-2 py-0.5">
+                {STAT_NAMES[key] || key} {value}{key === "block_chance" ? "%" : ""}
+              </span>
+            ))}
+          </div>
+        )}
+
         {/* Defences & Highlights Delta Pills */}
         {(Object.keys(defDeltas).length > 0 || Object.keys(hiDeltas).length > 0) && (
           <div className="flex flex-wrap gap-1.5">
@@ -1074,8 +1138,7 @@ export default function OverlayHUD() {
                     : "border-rose-500/35 bg-rose-500/12 text-rose-300"
                 }`}
               >
-                {v > 0 ? "+" : ""}
-                {v} {k.replace("max_", "").replace("_", " ")}
+                {statDelta(k, v)}
               </span>
             ))}
             {Object.entries(defDeltas).map(([k, v]) => (
@@ -1087,8 +1150,7 @@ export default function OverlayHUD() {
                     : "border-rose-500/35 bg-rose-500/12 text-rose-300"
                 }`}
               >
-                {v > 0 ? "+" : ""}
-                {v} {k.replace("_rating", "").replace("_", " ")}
+                {statDelta(k, v)}
               </span>
             ))}
           </div>
@@ -1099,7 +1161,7 @@ export default function OverlayHUD() {
           <div className="rounded-lg border border-[#352022] bg-[#110809] p-2.5">
             <div className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-[#b7a39c]">
               <Shield className="h-3 w-3 text-[#dfba78]" />
-              Live PoB2 Resistance Cap Impact
+              交換後の耐性予測（PoB2の現在値から推定）
             </div>
             <div className="grid grid-cols-2 gap-1.5">
               {comparison.resistance_impact.map((r) => (
@@ -1113,7 +1175,7 @@ export default function OverlayHUD() {
                       : "border-[#2a181a] bg-[#0b0607] text-[#d6c9bf]"
                   }`}
                 >
-                  <span>{r.label}</span>
+                  <span>{RESISTANCE_NAMES[r.element]}</span>
                   <span>
                     {r.current}% → <strong>{r.projected}%</strong>
                   </span>
@@ -1158,7 +1220,7 @@ export default function OverlayHUD() {
           className="flex w-full items-center justify-center gap-1.5 rounded-md border border-[#c94648] bg-gradient-to-b from-[#b83335] to-[#9e2a2b] px-3 py-2 text-xs font-semibold text-[#fff8f0] shadow transition hover:from-[#c93d3f] hover:to-[#ab2d2f]"
         >
           <Sparkles className="h-3.5 w-3.5" />
-          Ask AI Strategist: Should I Equip This?
+          交換した方がいいかAIに聞く
         </button>
       </div>
     );
@@ -1175,7 +1237,7 @@ export default function OverlayHUD() {
             <GripVertical className="h-3.5 w-3.5 shrink-0 text-[#7d6862]" />
             <Swords className="h-3.5 w-3.5 shrink-0 text-[#dfba78]" />
             <span className="truncate font-serif text-xs font-semibold tracking-wide text-[#dfba78]">
-              Live Item Compare
+              装備の比較
             </span>
           </div>
           <div className="flex items-center gap-1">
@@ -1185,15 +1247,15 @@ export default function OverlayHUD() {
                 setDrawerTab("compare");
                 setMode("drawer");
               }}
-              title='Expand to full overlay drawer (")'
+              title={`パネルを開く（${drawerKey}）`}
               className="rounded border border-[#3a2224] bg-[#180d0e] px-2 py-0.5 text-[10.5px] font-medium text-[#d6c9bf] hover:border-[#dfba78] hover:text-[#dfba78]"
             >
-              Drawer
+              パネル
             </button>
             <button
               type="button"
               onClick={() => setMode("mini")}
-              title="Minimize to Mini HUD (Esc)"
+              title="最小化（Esc）"
               className="rounded p-1 text-[#9a8680] hover:bg-[#1e1012] hover:text-[#efe6da]"
             >
               <Minus className="h-3.5 w-3.5" />
@@ -1202,7 +1264,7 @@ export default function OverlayHUD() {
               <button
                 type="button"
                 onClick={() => getBridge()?.close_overlay?.()}
-                title="Close Overlay completely"
+                title="オーバーレイを終了"
                 className="rounded p-1 text-[#9a8680] hover:bg-rose-500/20 hover:text-rose-300"
               >
                 <X className="h-3.5 w-3.5" />
@@ -1213,9 +1275,9 @@ export default function OverlayHUD() {
 
         <div className="flex-1 overflow-y-auto p-3">{renderComparisonCard()}</div>
 
-        <div className="flex items-center justify-between border-t border-[#241416] bg-[#0e0708] px-3 py-1.5 font-mono text-[10px] text-[#7f6d68]">
-          <span>Esc: Mini HUD · {drawerKey}: Drawer · Ctrl+C: Auto-Compare</span>
-          <span>100% ToS-Safe</span>
+        <div className="flex flex-wrap items-center justify-between gap-1 border-t border-[#241416] bg-[#0e0708] px-3 py-1.5 text-[10.5px] text-[#ad9993]">
+          <span>Esc で最小化　{drawerKey} でパネルを開く</span>
+          {prefs.auto_compare_clipboard && <span>Ctrl+C で自動比較</span>}
         </div>
       </div>
     );
@@ -1237,7 +1299,7 @@ export default function OverlayHUD() {
         <div className="pywebview-drag-region flex min-w-0 flex-1 cursor-grab items-center gap-2 active:cursor-grabbing">
           <GripVertical className="h-3.5 w-3.5 shrink-0 text-[#7d6862]" />
           <span className="truncate font-serif text-xs font-semibold tracking-wide text-[#dfba78]">
-            Path of Assistant Overlay
+            Path of Assistant JP
           </span>
           {clientLog?.zone && (
             <span className="flex min-w-0 items-center gap-1 truncate rounded border border-[#321e20] bg-[#190e10] px-1.5 py-0.5 text-[10.5px] text-[#d6c9bf]">
@@ -1254,7 +1316,7 @@ export default function OverlayHUD() {
           <button
             type="button"
             onClick={() => setMode("mini")}
-            title='Minimize to Mini HUD (Esc / ")'
+            title={`最小化（Esc / ${drawerKey}）`}
             className="rounded p-1 text-[#9a8680] hover:bg-[#1e1012] hover:text-[#efe6da]"
           >
             <Minus className="h-3.5 w-3.5" />
@@ -1263,7 +1325,7 @@ export default function OverlayHUD() {
             <button
               type="button"
               onClick={() => getBridge()?.close_overlay?.()}
-              title="Close Overlay completely"
+              title="オーバーレイを終了"
               className="rounded p-1 text-[#9a8680] hover:bg-rose-500/20 hover:text-rose-300"
             >
               <X className="h-3.5 w-3.5" />
@@ -1280,10 +1342,10 @@ export default function OverlayHUD() {
               DPS {fmtCompact(pobOff.dps)}
             </span>
           ) : (
-            <span className="text-[#8a7671]">No PoB2 build loaded</span>
+            <span className="text-[#b49f99]">{state?.build ? "PoB2のDPS未取得" : "ビルド未読込"}</span>
           )}
           {pobDef?.life ? (
-            <span className="text-[#ef8a8a]">Life {fmtCompact(pobDef.life)}</span>
+            <span className="text-[#ef8a8a]">ライフ {fmtCompact(pobDef.life)}</span>
           ) : null}
           {pobDef?.energy_shield ? (
             <span className="text-[#8fc7f8]">ES {fmtCompact(pobDef.energy_shield)}</span>
@@ -1293,10 +1355,10 @@ export default function OverlayHUD() {
           ) : null}
         </div>
         <div className="flex items-center gap-1">
-          {renderResBadge("F", pobRes?.fire, "text-[#f28c6b]")}
-          {renderResBadge("C", pobRes?.cold, "text-[#7cc7f7]")}
-          {renderResBadge("L", pobRes?.lightning, "text-[#f5db73]")}
-          {renderResBadge("Ch", pobRes?.chaos, "text-[#d8b4fe]")}
+          {renderResBadge("fire", pobRes?.fire, "text-[#f28c6b]")}
+          {renderResBadge("cold", pobRes?.cold, "text-[#7cc7f7]")}
+          {renderResBadge("lightning", pobRes?.lightning, "text-[#f5db73]")}
+          {renderResBadge("chaos", pobRes?.chaos, "text-[#d8b4fe]")}
         </div>
       </div>
 
@@ -1304,9 +1366,9 @@ export default function OverlayHUD() {
       <div className="grid grid-cols-3 border-b border-[#2a1719] bg-[#110809] text-xs font-medium">
         {(
           [
-            { id: "compare", label: "Item Compare", icon: Swords },
-            { id: "chat", label: "Quick AI", icon: MessageSquare },
-            { id: "build", label: "Build & HUD", icon: Shield },
+            { id: "compare", label: "装備比較", icon: Swords },
+            { id: "chat", label: "AIに相談", icon: MessageSquare },
+            { id: "build", label: "ビルド・設定", icon: Shield },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -1348,9 +1410,9 @@ export default function OverlayHUD() {
           )}
 
           <div className="rounded-lg border border-[#2c191b] bg-[#100809] p-2.5">
-            <div className="mb-1.5 flex items-center justify-between">
+            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
               <span className="text-[11px] font-semibold text-[#c5b4ad]">
-                Manual Ctrl+C Item Paste
+                装備を貼り付け
               </span>
               <div className="flex items-center gap-2">
                 {manualPaste && (
@@ -1359,7 +1421,7 @@ export default function OverlayHUD() {
                     onClick={() => setManualPaste("")}
                     className="text-[11px] text-[#9b8984] hover:text-rose-200"
                   >
-                    Clear
+                    クリア
                   </button>
                 )}
                 <button
@@ -1368,7 +1430,7 @@ export default function OverlayHUD() {
                   className="inline-flex items-center gap-1 text-[11px] text-[#dfba78] hover:underline"
                 >
                   <Clipboard className="h-3 w-3" />
-                  Read Clipboard
+                  コピーから読み込む
                 </button>
               </div>
             </div>
@@ -1381,7 +1443,7 @@ export default function OverlayHUD() {
                   window.setTimeout(() => handleManualCompare(pasted), 20);
                 }
               }}
-              placeholder="Paste PoE 2 Ctrl+C item text here..."
+              placeholder="PoE 2で Ctrl+C した装備をここに貼り付け（Ctrl+V）"
               className="h-20 w-full resize-none rounded border border-[#351f21] bg-[#080405] p-2 font-mono text-[11px] text-[#e6dfd7] placeholder:text-[#6d5c57] focus:border-[#dfba78] focus:outline-none"
             />
             <button
@@ -1395,7 +1457,7 @@ export default function OverlayHUD() {
               ) : (
                 <Swords className="h-3.5 w-3.5" />
               )}
-              Compare Against Equipped Gear
+              {isComparing ? "比較中…" : "現在の装備と比較"}
             </button>
           </div>
         </div>
@@ -1408,13 +1470,13 @@ export default function OverlayHUD() {
             {messages.length === 0 ? (
               <div className="space-y-2.5 pt-2">
                 <p className="text-xs text-[#a69590]">
-                  Ask your local AI CLI strategist without Alt+Tabbing. Uses your active PoB2 build stats &amp; Act resistance penalty automatically.
+                  選択中のビルドについてAIに相談できます。PoB2のステータスや進行度に応じた耐性ペナルティも考慮します。
                 </p>
                 <div className="grid gap-1.5">
                   {[
-                    "What is my highest-impact gear upgrade right now?",
-                    "How should I cap my missing resistances without losing DPS?",
-                    "Which support gem swap gives the biggest damage boost?",
+                    "今のビルドで優先して更新する装備はどれ？",
+                    "DPSを落とさずに耐性を上限まで上げるには？",
+                    "どのサポートジェムを入れ替えると一番火力が上がる？",
                   ].map((q) => (
                     <button
                       key={q}
@@ -1447,7 +1509,7 @@ export default function OverlayHUD() {
                     ) : (
                       <span className="inline-flex items-center gap-1.5 text-[#a69590]">
                         <Loader2 className="h-3 w-3 animate-spin text-[#dfba78]" />
-                        Thinking...
+                        回答を作成中…
                       </span>
                     )
                   ) : (
@@ -1469,7 +1531,7 @@ export default function OverlayHUD() {
                   className="accent-[#dfba78]"
                 />
                 <span className="truncate">
-                  Attach compared item:{" "}
+                  比較中の装備を添付{" "}
                   <strong className="text-[#dfba78]">
                     {comparison.candidate.name || comparison.candidate.base_type}
                   </strong>
@@ -1487,7 +1549,7 @@ export default function OverlayHUD() {
                 type="text"
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
-                placeholder="Ask about your build, item, or passive..."
+                placeholder="ビルドや装備、パッシブについて質問…"
                 className="min-w-0 flex-1 rounded-md border border-[#3a2224] bg-[#080405] px-2.5 py-2 text-xs text-[#efe6da] placeholder:text-[#705e59] focus:border-[#dfba78] focus:outline-none"
               />
               {isStreaming ? (
@@ -1495,7 +1557,7 @@ export default function OverlayHUD() {
                   type="button"
                   onClick={() => abortRef.current?.abort()}
                   className="rounded-md border border-rose-500/50 bg-rose-600/20 p-2 text-rose-200 hover:bg-rose-600/30"
-                  title="Stop generation"
+                  title="回答を中止"
                 >
                   <Square className="h-3.5 w-3.5" />
                 </button>
@@ -1504,7 +1566,7 @@ export default function OverlayHUD() {
                   type="submit"
                   disabled={!chatInput.trim()}
                   className="rounded-md border border-[#c94648] bg-[#9e2a2b] p-2 text-[#fff8f0] hover:bg-[#b83335] disabled:opacity-45"
-                  title="Send"
+                  title="送信"
                 >
                   <Send className="h-3.5 w-3.5" />
                 </button>
@@ -1521,7 +1583,7 @@ export default function OverlayHUD() {
           <div className="rounded-lg border border-[#382123] bg-[#110809] p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
               <span className="font-serif text-xs font-semibold text-[#dfba78]">
-                Active Build Environment
+                使用中のビルド
               </span>
               <button
                 type="button"
@@ -1530,7 +1592,7 @@ export default function OverlayHUD() {
                 className="inline-flex items-center gap-1 rounded border border-[#543427] bg-[#1a0e10] px-2 py-1 text-[11px] font-medium text-[#dfba78] hover:border-[#dfba78] disabled:opacity-50"
               >
                 <RefreshCw className={`h-3 w-3 ${isRefreshingPoB ? "animate-spin" : ""}`} />
-                Refresh PoB2
+                PoB2から更新
               </button>
             </div>
 
@@ -1548,7 +1610,7 @@ export default function OverlayHUD() {
               </select>
             ) : (
               <p className="text-[11px] text-[#9b8984]">
-                Click <strong>Refresh PoB2</strong> or import a build in the main workspace.
+                「<strong>PoB2から更新</strong>」を押すかメイン画面でビルドを読み込んでください。
               </p>
             )}
 
@@ -1571,7 +1633,7 @@ export default function OverlayHUD() {
             <div className="mb-1.5 flex items-center justify-between">
               <span className="flex items-center gap-1.5 font-serif text-xs font-semibold text-[#dfba78]">
                 <MapPin className="h-3.5 w-3.5" />
-                Live Client.txt Tracker
+                ゲームログ（Client.txt）
               </span>
               <span
                 className={`rounded-full px-2 py-0.5 font-mono text-[10px] ${
@@ -1580,23 +1642,23 @@ export default function OverlayHUD() {
                     : "bg-zinc-700/30 text-zinc-400"
                 }`}
               >
-                {clientLog?.found ? "Connected" : "Not Found"}
+                {clientLog?.found ? "接続済み" : "未検出"}
               </span>
             </div>
 
             {clientLog?.zone ? (
               <div className="mb-2 space-y-1 text-[11.5px]">
                 <div className="flex items-center justify-between">
-                  <span className="text-[#9e8a84]">Current Zone</span>
-                  <span className="font-medium text-[#efe6da]">
+                  <span className="mr-2 shrink-0 text-[#9e8a84]">現在のエリア</span>
+                  <span className="text-right font-medium text-[#efe6da] [overflow-wrap:anywhere]">
                     {clientLog.zone}
-                    {clientLog.area_level ? ` (Area Lv ${clientLog.area_level})` : ""}
+                    {clientLog.area_level ? `（エリアLv ${clientLog.area_level}）` : ""}
                   </span>
                 </div>
                 {clientLog.character_level && (
                   <div className="flex items-center justify-between">
-                    <span className="text-[#9e8a84]">Character</span>
-                    <span className="font-medium text-[#dfba78]">
+                    <span className="mr-2 shrink-0 text-[#9e8a84]">キャラクター</span>
+                    <span className="text-right font-medium text-[#dfba78] [overflow-wrap:anywhere]">
                       {clientLog.character_name} · Lv {clientLog.character_level}
                     </span>
                   </div>
@@ -1604,7 +1666,7 @@ export default function OverlayHUD() {
               </div>
             ) : (
               <p className="mb-2 text-[11px] text-[#9b8984]">
-                Reads PoE 2&apos;s <code className="text-[#dfba78]">logs/Client.txt</code> in read-only mode to track your active zone &amp; level-ups.
+                PoE 2の <code className="text-[#dfba78]">logs/Client.txt</code> を読み取って現在のエリアとレベルアップを表示します。
               </p>
             )}
 
@@ -1621,7 +1683,7 @@ export default function OverlayHUD() {
                 onClick={() => updatePref({ client_txt_path: customLogPath })}
                 className="shrink-0 rounded border border-[#4c2d23] bg-[#1a0e10] px-2 py-1 text-[11px] font-medium text-[#dfba78] hover:border-[#dfba78]"
               >
-                Set
+                適用
               </button>
             </div>
           </div>
@@ -1629,11 +1691,11 @@ export default function OverlayHUD() {
           {/* Overlay Behavior & Hotkeys */}
           <div className="space-y-2.5 rounded-lg border border-[#382123] bg-[#110809] p-3">
             <div className="font-serif text-xs font-semibold text-[#dfba78]">
-              Overlay Controls
+              オーバーレイ設定
             </div>
 
             <label className="flex cursor-pointer items-center justify-between gap-2">
-              <span className="text-[#d6c9bf]">Auto-Compare on PoE 2 Ctrl+C</span>
+              <span className="text-[#d6c9bf]">PoE 2で Ctrl+C した装備を自動比較</span>
               <input
                 type="checkbox"
                 checked={prefs.auto_compare_clipboard}
@@ -1643,7 +1705,7 @@ export default function OverlayHUD() {
             </label>
 
             <label className="flex cursor-pointer items-center justify-between gap-2">
-              <span className="text-[#d6c9bf]">Auto-Hide outside Path of Exile 2</span>
+              <span className="text-[#d6c9bf]">PoE 2を離れたら自動で隠す</span>
               <input
                 type="checkbox"
                 checked={prefs.auto_hide_outside_poe2}
@@ -1654,7 +1716,7 @@ export default function OverlayHUD() {
 
             <div>
               <div className="mb-1 flex items-center justify-between text-[11px] text-[#b4a19b]">
-                <span>Overlay Opacity</span>
+                <span>不透明度</span>
                 <span className="font-mono text-[#dfba78]">
                   {Math.round(prefs.opacity * 100)}%
                 </span>
@@ -1672,48 +1734,50 @@ export default function OverlayHUD() {
 
             {isNative && (
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[#d6c9bf]">Drawer key</span>
+                <span className="text-[#d6c9bf]">パネル開閉キー</span>
                 <div className="flex items-center gap-1.5">
                   <button
                     type="button"
                     onClick={isCapturingKey ? stopKeyCapture : startKeyCapture}
-                    title="Click, then press the key you want (Ctrl/Alt/Shift combos work). Esc cancels."
+                    title="クリックしてから新しいキーを押してください。Ctrl・Alt・Shiftとの組み合わせも使えます。Escでキャンセルします。"
                     className={`min-w-[84px] rounded border px-2 py-1 font-mono text-[11px] font-semibold transition ${
                       isCapturingKey
                         ? "animate-pulse border-[#dfba78] bg-[#2a1a12] text-[#fff7ef]"
                         : "border-[#4c2d23] bg-[#1a0e10] text-[#dfba78] hover:border-[#dfba78]"
                     }`}
                   >
-                    {isCapturingKey ? "Press a key…" : drawerKey}
+                    {isCapturingKey ? "キーを入力…" : drawerKey}
                   </button>
-                  {drawerKey !== '"' && !isCapturingKey && (
+                  {!isCapturingKey && (
                     <button
                       type="button"
                       onClick={resetDrawerKey}
-                      title='Reset to the default " key'
+                      title="既定の開閉キーに戻す"
                       className="rounded border border-[#382123] px-1.5 py-1 text-[10.5px] text-[#8f7a74] hover:border-[#dfba78] hover:text-[#dfba78]"
                     >
-                      Reset
+                      初期化
                     </button>
                   )}
                 </div>
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-1.5 pt-1 font-mono text-[10.5px] text-[#b29e98]">
-              <div className="rounded border border-[#291719] bg-[#0b0607] px-2 py-1">
-                <strong className="text-[#dfba78]">{drawerKey}</strong> Toggle Drawer
+            {isNative && (
+              <div className="grid grid-cols-2 gap-1.5 pt-1 font-mono text-[10.5px] text-[#b29e98]">
+                <div className="rounded border border-[#291719] bg-[#0b0607] px-2 py-1">
+                  <strong className="text-[#dfba78]">{drawerKey}</strong> パネル開閉
+                </div>
+                <div className="rounded border border-[#291719] bg-[#0b0607] px-2 py-1">
+                  <strong className="text-[#dfba78]">Ctrl+C</strong> 自動比較
+                </div>
+                <div className="rounded border border-[#291719] bg-[#0b0607] px-2 py-1">
+                  <strong className="text-[#dfba78]">Esc</strong> 最小化
+                </div>
+                <div className="rounded border border-[#291719] bg-[#0b0607] px-2 py-1">
+                  <strong className="text-[#dfba78]">×</strong> 終了
+                </div>
               </div>
-              <div className="rounded border border-[#291719] bg-[#0b0607] px-2 py-1">
-                <strong className="text-[#dfba78]">Ctrl+C</strong> Auto Compare
-              </div>
-              <div className="rounded border border-[#291719] bg-[#0b0607] px-2 py-1">
-                <strong className="text-[#dfba78]">Esc</strong> Mini HUD
-              </div>
-              <div className="rounded border border-[#291719] bg-[#0b0607] px-2 py-1">
-                <strong className="text-[#dfba78]">×</strong> Quit Overlay
-              </div>
-            </div>
+            )}
 
             {isNative && (
               <div className="flex gap-1.5 pt-1">
@@ -1723,7 +1787,7 @@ export default function OverlayHUD() {
                   className="flex flex-1 items-center justify-center gap-1 rounded border border-[#4c2d23] bg-[#190e10] py-1.5 text-[11px] font-medium text-[#dfba78] hover:border-[#dfba78]"
                 >
                   <Lock className="h-3 w-3" />
-                  Lock Mini HUD
+                  クリック透過
                 </button>
                 <button
                   type="button"
@@ -1735,7 +1799,7 @@ export default function OverlayHUD() {
                   ) : (
                     <Eye className="h-3 w-3" />
                   )}
-                  Quit Overlay
+                  終了
                 </button>
               </div>
             )}
@@ -1744,9 +1808,15 @@ export default function OverlayHUD() {
       )}
 
       {/* Footer */}
-      <div className="flex items-center justify-between border-t border-[#241416] bg-[#0e0708] px-3 py-1.5 font-mono text-[10px] text-[#7f6d68]">
-        <span>{drawerKey} Toggle Drawer · Ctrl+C Auto Compare · Esc Mini</span>
-        <span>Borderless ToS-Safe</span>
+      <div className="flex flex-wrap items-center justify-between gap-1 border-t border-[#241416] bg-[#0e0708] px-3 py-1.5 text-[10.5px] text-[#ad9993]">
+        {isNative ? (
+          <>
+            <span>{drawerKey} でパネル開閉　Esc で最小化</span>
+            {prefs.auto_compare_clipboard && <span>Ctrl+C で自動比較</span>}
+          </>
+        ) : (
+          <span>ブラウザ表示中 · 自動比較はWindowsのオーバーレイで使えます。</span>
+        )}
       </div>
     </div>
   );

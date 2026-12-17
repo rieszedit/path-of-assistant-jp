@@ -20,6 +20,8 @@ import logging
 import re
 import threading
 from collections import Counter
+
+from app import item_ja
 from pathlib import Path
 from typing import Any, Awaitable, Callable
 
@@ -213,6 +215,11 @@ async def translate_item_to_english(item_text: str, runner: Runner | None = None
     source = strip_advanced_headers(item_text)
     if not source:
         return {"ok": False, "error": "Empty item text."}
+    if item_ja.HEADER.search(source):
+        jp = item_ja.convert(source)
+        if jp.unknown:
+            return {"ok": False, "error": "未対応の項目 " + " / ".join(jp.unknown[:4])}
+        return {"ok": True, "text": jp.normalized, "cached": False}
     if is_english_item(source):
         return {"ok": True, "text": source, "cached": False}
 

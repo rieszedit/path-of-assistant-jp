@@ -1,5 +1,7 @@
 "use client";
 
+import { rarityLabel } from "@/lib/itemLabels";
+
 import { useEffect, useState } from "react";
 import { BookmarkCheck, Plus, Save, Trash2, X } from "lucide-react";
 import { CharacterMemory } from "@/lib/api";
@@ -32,7 +34,7 @@ export default function BuildMemoryModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setTitle(sessionTitle);
+    setTitle(sessionTitle === "New Build Session" ? "" : sessionTitle);
     setClassName(memory.class_name || "");
     setAscendancy(memory.ascendancy || "");
     setStage(memory.level_or_stage || "");
@@ -61,7 +63,7 @@ export default function BuildMemoryModal({
         ascendancy: ascendancy.trim(),
         level_or_stage: stage.trim(),
         main_skills: skillsText
-          .split(",")
+          .split(/[,、，]/)
           .map((s) => s.trim())
           .filter(Boolean),
         equipped_items: items,
@@ -83,17 +85,17 @@ export default function BuildMemoryModal({
             <BookmarkCheck className="h-5 w-5 text-[#dfba78]" />
             <div>
               <h2 className="font-display text-base font-semibold text-[#f3e9dc]">
-                Pinned Build Memory
+                ビルドメモ
               </h2>
               <p className="text-xs text-[#9c8985]">
-                Auto-updated from chat, PoB2 imports, and Ctrl+C items — remembered across this session.
+                チャットやPoB2の読み込みで自動更新されます。このチャットで使う装備や目標をここで編集できます。
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
             className="rounded p-1.5 text-[#9c8985] transition hover:bg-[#1d1012] hover:text-[#f3e9dc]"
-            aria-label="Close"
+            aria-label="閉じる"
           >
             <X className="h-5 w-5" />
           </button>
@@ -101,9 +103,10 @@ export default function BuildMemoryModal({
 
         <div className="flex-1 space-y-4 overflow-y-auto p-5 text-xs">
           <div>
-            <label className="mb-1 block text-[#b8a5a1]">Session name</label>
+            <label className="mb-1 block text-[#b8a5a1]">チャット名</label>
             <input
               value={title}
+              placeholder="新しいチャット"
               onChange={(e) => setTitle(e.target.value)}
               className="w-full rounded border border-[#3a1e20] bg-[#070506] px-3 py-2 text-sm text-[#f3e9dc] focus:border-[#9a2c2c] focus:outline-none"
             />
@@ -111,36 +114,36 @@ export default function BuildMemoryModal({
 
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
-              <label className="mb-1 block text-[#b8a5a1]">Class</label>
+              <label className="mb-1 block text-[#b8a5a1]">クラス</label>
               <input
                 value={className}
                 onChange={(e) => setClassName(e.target.value)}
-                placeholder="Ranger"
+                placeholder="レンジャー"
                 className="w-full rounded border border-[#3a1e20] bg-[#070506] px-3 py-2 text-[#f3e9dc] focus:border-[#9a2c2c] focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-[#b8a5a1]">Ascendancy</label>
+              <label className="mb-1 block text-[#b8a5a1]">アセンダンシー</label>
               <input
                 value={ascendancy}
                 onChange={(e) => setAscendancy(e.target.value)}
-                placeholder="Deadeye"
+                placeholder="デッドアイ"
                 className="w-full rounded border border-[#3a1e20] bg-[#070506] px-3 py-2 text-[#f3e9dc] focus:border-[#9a2c2c] focus:outline-none"
               />
             </div>
             <div>
-              <label className="mb-1 block text-[#b8a5a1]">Level / Stage</label>
+              <label className="mb-1 block text-[#b8a5a1]">レベル・進行状況</label>
               <input
                 value={stage}
                 onChange={(e) => setStage(e.target.value)}
-                placeholder="Lv 82 • T15 Maps"
+                placeholder="Lv 82・T15マップ"
                 className="w-full rounded border border-[#3a1e20] bg-[#070506] px-3 py-2 text-[#f3e9dc] focus:border-[#9a2c2c] focus:outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="mb-1 block text-[#b8a5a1]">Main skills (comma-separated)</label>
+            <label className="mb-1 block text-[#b8a5a1]">メインスキル（読点・カンマ区切り）</label>
             <input
               value={skillsText}
               onChange={(e) => setSkillsText(e.target.value)}
@@ -151,7 +154,7 @@ export default function BuildMemoryModal({
 
           <div>
             <label className="mb-1.5 block text-[#b8a5a1]">
-              Tracked passive nodes ({passiveNodes.length})
+              記録中のパッシブ（{passiveNodes.length}）
             </label>
             <div className="mb-2 flex flex-wrap gap-1.5">
               {passiveNodes.map((node) => (
@@ -164,7 +167,7 @@ export default function BuildMemoryModal({
                     type="button"
                     onClick={() => setPassiveNodes(passiveNodes.filter((n) => n !== node))}
                     className="opacity-70 hover:opacity-100"
-                    aria-label={`Remove ${node}`}
+                    aria-label={`${node} を削除`}
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -172,40 +175,42 @@ export default function BuildMemoryModal({
               ))}
               {passiveNodes.length === 0 && (
                 <span className="text-[#7c6a66]">
-                  None yet — nodes mentioned in chat or imported from PoB2 appear here.
+                  チャットで話題にしたパッシブやPoB2から読み込んだノードがここに表示されます。
                 </span>
               )}
             </div>
             <div className="flex gap-2">
               <input
+                aria-label="追加するパッシブ"
                 value={newNode}
                 onChange={(e) => setNewNode(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter") {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                     e.preventDefault();
                     handleAddNode();
                   }
                 }}
-                placeholder="Add Keystone or Notable (e.g. Arcane Archery)"
+                placeholder="キーストーン・ノータブルを追加（例 Arcane Archery）"
                 className="flex-1 rounded border border-[#3a1e20] bg-[#070506] px-3 py-1.5 text-[#f3e9dc] focus:border-[#9a2c2c] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={handleAddNode}
+                aria-label="パッシブを追加"
                 className="inline-flex items-center gap-1 rounded border border-[#4a2225] bg-[#190e10] px-3 py-1.5 text-[#dfba78] hover:border-[#9a2c2c]"
               >
-                <Plus className="h-3.5 w-3.5" /> Add
+                <Plus className="h-3.5 w-3.5" /> 追加
               </button>
             </div>
           </div>
 
           <div>
             <label className="mb-1.5 block text-[#b8a5a1]">
-              Tracked items ({items.length})
+              記録中のアイテム（{items.length}）
             </label>
             {items.length === 0 ? (
               <div className="rounded border border-[#2c1618] bg-[#090607] p-3 text-[#7c6a66]">
-                No items yet — paste an item with Ctrl+C in chat to save it automatically.
+                ゲーム内でCtrl+Cでコピーしたアイテムをチャットに貼り付けて送信すると自動で保存されます。
               </div>
             ) : (
               <div className="grid gap-2 sm:grid-cols-2">
@@ -219,11 +224,11 @@ export default function BuildMemoryModal({
                         {item.name || item.base_type}
                       </div>
                       <div className="text-[11px] text-[#9e8c88]">
-                        {item.rarity} {item.base_type}
+                        {rarityLabel(item.rarity)} {item.base_type}
                       </div>
                       {item.dps && (
                         <div className="mt-1 font-mono text-[11px] text-[#e6ddd4]">
-                          DPS: {item.dps.total_dps} (p:{item.dps.physical_dps} / e:{item.dps.elemental_dps})
+                          DPS {item.dps.total_dps}（物理 {item.dps.physical_dps} / 元素 {item.dps.elemental_dps}）
                         </div>
                       )}
                     </div>
@@ -231,7 +236,7 @@ export default function BuildMemoryModal({
                       type="button"
                       onClick={() => setItems(items.filter((_, i) => i !== idx))}
                       className="rounded p-1 text-[#8c7470] hover:bg-[#240e10] hover:text-[#f2a7a7]"
-                      title="Remove item from memory"
+                      title="メモから削除"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -243,13 +248,13 @@ export default function BuildMemoryModal({
 
           <div>
             <label className="mb-1 block text-[#b8a5a1]">
-              Build notes (resistances, Spirit, upgrade goals)
+              メモ（耐性・スピリット・装備更新の目標など）
             </label>
             <textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               rows={3}
-              placeholder="e.g. 75% Ele Res, 120 Spirit, looking for a higher-DPS Dualstring Bow..."
+              placeholder="例　各元素耐性75%、スピリット120。より火力の高い弓を探している。"
               className="w-full rounded border border-[#3a1e20] bg-[#070506] p-2.5 text-[#f3e9dc] placeholder:text-[#695552] focus:border-[#9a2c2c] focus:outline-none"
             />
           </div>
@@ -261,7 +266,7 @@ export default function BuildMemoryModal({
             onClick={onClose}
             className="rounded border border-[#3a1e20] bg-[#130a0b] px-3.5 py-2 text-xs text-[#d1c5be] hover:border-[#7a2a2e]"
           >
-            Cancel
+            キャンセル
           </button>
           <button
             type="button"
@@ -270,7 +275,7 @@ export default function BuildMemoryModal({
             className="inline-flex items-center gap-1.5 rounded bg-gradient-to-r from-[#8f2626] to-[#b53535] px-4 py-2 text-xs font-semibold text-white shadow-[0_0_14px_rgba(181,53,53,0.3)] hover:brightness-110 disabled:opacity-50"
           >
             <Save className="h-3.5 w-3.5" />
-            {saving ? "Saving..." : "Save memory"}
+            {saving ? "保存中…" : "メモを保存"}
           </button>
         </div>
       </div>
